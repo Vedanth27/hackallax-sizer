@@ -6,9 +6,14 @@ This folder belongs to whoever owns the gearbox and generator. The fluids and tu
 
 A `TurbineShaftModel` from [`sizer/interfaces.py`](../interfaces.py):
 
+All time series are on the shared **10 Hz** grid (`time` = 0, 0.1, … 30.0 s). Your outputs must use the same grid.
+
 | field | meaning |
 |---|---|
-| `torque(t, rpm)` | turbine shaft torque [N·m] at time `t` [s] and turbine speed `rpm`. It falls linearly with speed: stall torque at 0 rpm, zero at runaway. |
+| `time` | s, 10 Hz grid |
+| `stall_torque[k]` | turbine torque at 0 rpm [N·m] at sample k |
+| `runaway_rpm[k]` | turbine speed at which torque reaches zero, at sample k |
+| `torque(t, rpm)` | helper: `stall·(1 − rpm/runaway)`, interpolated in time, for ODE solvers |
 | `power(t, rpm)` | the same thing as power [W] |
 | `rotor_inertia` | turbine rotor inertia [kg·m²] |
 | `duration` | scored run length [s] (30) |
@@ -18,7 +23,7 @@ The air supply decays during the run, so torque depends on `t`. Your load sets t
 
 ## What you return
 
-A `DrivetrainResult`: time, turbine rpm, shaft power, **electrical power into the load (the score)**, energy, 30 s average and best 1 s peak (`interfaces.rolling_peak` computes the peak for you). Put anything else (current, voltage, gearbox losses) in `extra`.
+A `DrivetrainResult` on the same 10 Hz grid: time, turbine rpm, shaft power, **electrical power into the load (the score)**, energy, 30 s average and best 1 s peak (`interfaces.rolling_peak` computes the peak for you). Put anything else (current, voltage, gearbox losses) in `extra`.
 
 ## Plugging in
 
@@ -32,9 +37,10 @@ To test without running the fluids and turbine stages, build a fake shaft model:
 ```python
 import numpy as np
 from sizer.interfaces import TurbineShaftModel
-shaft = TurbineShaftModel(design=None, time=np.linspace(0, 30, 121),
-                          torque=lambda t, rpm: 1.5 * (1 - t / 60) * (1 - rpm / 60000),
-                          rotor_inertia=2e-4, duration=30.0)
+from sizer.interfaces import time_grid
+t = time_grid(30.0, 10)                    # 0, 0.1, ... 30.0
+shaft = TurbineShaftModel(design=None, time=t, stall_torque=1.5 * (1 - t / 60),
+                          runaway_rpm=np.full_like(t, 60000.0), rotor_inertia=2e-4, duration=30.0)
 ```
 
 ## Built-ins

@@ -37,8 +37,9 @@ def evaluate(shaft: TurbineShaftModel, cfg: dict) -> DrivetrainResult:
         load_torque = Ke * current / (N * eta)
         return [(shaft.torque(t, w * RPM) - load_torque) / J]
 
-    t_eval = np.arange(0.0, shaft.duration + 1e-9, float(dc["dt_s"]))
-    sol = solve_ivp(rhs, (0.0, shaft.duration), [0.0], t_eval=t_eval, method="LSODA", max_step=0.1)
+    # Outputs on the shared grid (shaft.time, 10 Hz); the integrator steps internally as needed.
+    t_eval = shaft.time
+    sol = solve_ivp(rhs, (0.0, shaft.duration), [0.0], t_eval=t_eval, method="LSODA", max_step=0.05)
     w = np.maximum(sol.y[0], 0.0)
     rpm = w * RPM
     current = Ke * (w / N) / (R_a + R_load)

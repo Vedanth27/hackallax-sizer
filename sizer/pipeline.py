@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from sizer import drivetrain, fluids, turbine
 from sizer.config import MM, section_hash
-from sizer.interfaces import DrivetrainResult, FluidsTrace, TurbineDesign, TurbineShaftModel
+from sizer.interfaces import DrivetrainResult, FluidsTrace, TurbineDesign, TurbineShaftModel, check_grid
 
 _FLUIDS_CACHE: dict[str, FluidsTrace] = {}
 
@@ -40,15 +40,19 @@ class CaseResult:
 
 def get_fluids(cfg: dict) -> FluidsTrace:
     """Blowdown depends only on fluids/ambient/duration, so cache it across sweep points."""
-    key = section_hash(cfg["fluids"], cfg["ambient"], cfg["run"]["duration_s"])
+    key = section_hash(cfg["fluids"], cfg["ambient"], cfg["run"]["duration_s"], cfg["run"]["sample_rate_hz"])
     if key not in _FLUIDS_CACHE:
         _FLUIDS_CACHE[key] = fluids.run_blowdown(cfg)
     return _FLUIDS_CACHE[key]
 
 
 def run_case(cfg: dict) -> CaseResult:
+    rate = float(cfg["run"]["sample_rate_hz"])
     trace = get_fluids(cfg)
+    check_grid(trace.time, rate, "fluids output")
     design = turbine.design_turbine(cfg, trace)
     shaft = turbine.build_shaft_model(cfg, trace, design)
+    check_grid(shaft.time, rate, "turbine output")
     dt_result = drivetrain.evaluate(shaft, cfg)
+    check_grid(dt_result.time, rate, "drivetrain output")
     return CaseResult(cfg=cfg, fluids=trace, design=design, shaft=shaft, drivetrain=dt_result)

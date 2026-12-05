@@ -46,16 +46,10 @@ def build_shaft_model(cfg: dict, trace: FluidsTrace, design: TurbineDesign) -> T
     # Infeasible/failed designs have zero power -> K = 0 -> zero torque everywhere.
     K = (design.shaft_power / design.mdot) / (u_d * (cu1_d - u_d)) if design.shaft_power > 0 and cu1_d > u_d else 0.0
 
-    t_grid = trace.time
-    cu1_t = cu1_d * c0 / c0_d
-    mdot_t = trace.mass_flow
-    rpm_to_u = u_d / rpm_d
+    cu1_t = cu1_d * c0 / c0_d                      # nozzle tangential velocity per sample
+    stall_torque = trace.mass_flow * K * r_mean * cu1_t
+    runaway_rpm = cu1_t * rpm_d / u_d                # u = c_u1  ->  zero torque
 
-    def torque(t: float, rpm: float) -> float:
-        cu1 = np.interp(t, t_grid, cu1_t)
-        mdot = np.interp(t, t_grid, mdot_t)
-        return float(mdot * K * r_mean * (cu1 - rpm * rpm_to_u))
-
-    return TurbineShaftModel(design=design, time=t_grid, torque=torque,
+    return TurbineShaftModel(design=design, time=trace.time, stall_torque=stall_torque, runaway_rpm=runaway_rpm,
                              rotor_inertia=float(tc["rotor_inertia_kg_m2"]),
                              duration=float(cfg["run"]["duration_s"]))

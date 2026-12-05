@@ -29,6 +29,31 @@ python run.py my_variant.yaml
 
 Each run writes `results/<run.name>/summary.json` and `case.png` (blowdown, power traces and the torque-speed map).
 
+## Supply line: two models
+
+Set `fluids.supply_line.model`:
+
+- **`cda`**: the hose, quick-disconnect and fittings lumped into one compressible orifice with a combined effective area (CdA). Get CdA from a tank blowdown test (below).
+- **`hose`**: a 0-D physical model built from the hose segments (length, ID, roughness) and fittings (K or Cv) in config. It uses adiabatic compressible flow with friction (Fanno), including choking. Fitting losses are folded in as equivalent friction length, referred to the smallest bore.
+
+### Fitting CdA from tank blowdown data
+
+1. Put the CSV at `data/tank_blowdown.csv` (or point `test_data.blowdown.csv` at it).
+2. Set the column names, units, tank count and temperatures under `test_data.blowdown`.
+3. Run `python fit_cda.py`, or `python fit_cda.py --write` to also write the fitted `cda_mm2` into config.yaml.
+
+The fit finds the valve-opening time, resamples the data to 10 Hz, and least-squares fits CdA plus tank wall h·A (and a small time offset) with a tank energy-balance model. It then replays the test through the FullFlow `cda` and `hose` models and reports:
+- how well each model matches the data;
+- the hose model's equivalent CdA;
+- how much extra fitting K the hose model needs to match the test.
+
+Output: `results/cda_fit/cda_fit.png` and `summary.json`.
+
+## Conventions
+
+- **All time series passed between stages are on one 10 Hz grid** (`run.sample_rate_hz`): t = 0, 0.1, …, 30.0 s. The pipeline checks this at every hand-off.
+- **Air is a calorically perfect gas by default** (`fluids.gas_model: perfect`). thermoprop/PYroMat air is only valid at 200 K and above, and the tank gas and nozzle flow go colder than that.
+
 ## Inputs
 
 **Everything lives in [config.yaml](config.yaml).** Units are in the key names. Any key can be overridden with `--set` or swept by adding it under `sweep:`, using a list of values or `{linspace: [start, stop, n]}`.
@@ -49,7 +74,6 @@ Each run writes `results/<run.name>/summary.json` and `case.png` (blowdown, powe
 - **Turbine sizing is inverse design.** `Turbine1D` takes shaft power and returns exit pressure. We root-find shaft power until the exit static pressure equals ambient, with blade speed set by `rpm` and `mean_diameter_mm`.
 - **Off-design uses the impulse Euler work equation**, `w = K·u·(c_u1 − u)`, with K calibrated to match RocketTurbines at the design point. It does not capture losses that scale differently with speed (disk friction grows roughly with u³). Treat results far from design rpm as approximate.
 - **The blowdown is the turbine nozzle throat area vs the supply-line restriction.** Sweep `fluids.nozzles.throat_diameter_mm`; this choice sets the pressure-vs-flow trade.
-- **The supply-line effective area is an estimate** (5 mm, Cd 0.8). Measure it, or get the quick-disconnect Cv, as soon as possible.
 - **The `pmdc_placeholder` generator constants are guesses.** Use `fixed_speed` for turbine-only optimisation.
 - **Icing risk.** The nozzle exit static temperature reaches about 130–150 K, and shop air is wet.
 - PYroMat is pinned below 3 because 3.x uses Python 3.12-only syntax.

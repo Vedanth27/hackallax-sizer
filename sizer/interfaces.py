@@ -14,13 +14,27 @@
 
 Each stage only depends on the dataclass handed to it plus its own config
 section, so stages can be developed and tested independently. All values SI.
+
+RULE: every time series passed between stages is sampled on the same uniform
+grid, time_grid(duration, run.sample_rate_hz) -> 10 Hz, t = 0, 0.1, ..., 30.0.
 """
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Callable
 
 import numpy as np
+
+
+def time_grid(duration: float, sample_rate_hz: float) -> np.ndarray:
+    """The single shared sample grid: 0 .. duration inclusive at sample_rate_hz."""
+    n = int(round(duration * sample_rate_hz))
+    return np.arange(n + 1) / sample_rate_hz
+
+
+def check_grid(time: np.ndarray, sample_rate_hz: float, what: str) -> None:
+    dt = np.diff(time)
+    if time[0] != 0.0 or not np.allclose(dt, 1.0 / sample_rate_hz, rtol=1e-9, atol=1e-12):
+        raise ValueError(f"{what}: time series must start at 0 and be sampled at {sample_rate_hz} Hz")
 
 
 @dataclass
@@ -32,7 +46,6 @@ class FluidsTrace:
     inlet_total_pressure: np.ndarray # Pa, turbine nozzle inlet (after supply line)
     inlet_total_temperature: np.ndarray  # K
     mass_flow: np.ndarray            # kg/s through the turbine
-    supply_line_choked: np.ndarray   # bool
     ambient_pressure: float          # Pa
     gamma: float
     gas_constant: float              # J/kg/K
@@ -78,16 +91,26 @@ class TurbineDesign:
 
 @dataclass
 class TurbineShaftModel:
-    """What the turbine hands to the drivetrain.
+    """What the turbine hands to the drivetrain: a torque-speed line per time sample.
 
-    The drivetrain decides the shaft speed (it sets the load); the turbine
-    answers "how much torque at this time and this speed".
+    The drivetrain decides the shaft speed (it sets the load). At each sample k
+    the turbine torque is linear in speed:
+
+        torque_k(rpm) = stall_torque[k] * (1 - rpm / runaway_rpm[k])
+
+    torque()/power() interpolate between samples for ODE solvers that need it.
     """
     design: TurbineDesign
-    time: np.ndarray                                  # s, blowdown time grid
-    torque: Callable[[float, float], float]           # (t [s], turbine rpm) -> N*m at turbine shaft
-    rotor_inertia: float                              # kg*m^2, turbine rotor only
-    duration: float                                   # s, scored run length
+    time: np.ndarray                 # s, shared 10 Hz grid
+    stall_torque: np.ndarray         # N*m at 0 rpm
+    runaway_rpm: np.ndarray          # rpm at which torque reaches 0
+    rotor_inertia: float             # kg*m^2, turbine rotor only
+    duration: float                  # s, scored run length
+
+    def torque(self, t: float, rpm: float) -> float:
+        stall = np.interp(t, self.time, self.stall_torque)
+        runaway = np.interp(t, self.time, self.runaway_rpm)
+        return float(stall * (1.0 - rpm / runaway)) if runaway > 0 else 0.0
 
     def power(self, t: float, rpm: float) -> float:
         return self.torque(t, rpm) * rpm * np.pi / 30.0
