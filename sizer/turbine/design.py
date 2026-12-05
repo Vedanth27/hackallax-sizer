@@ -1,30 +1,50 @@
 """Design-point sizing with RocketTurbines Turbine1D.
 
 Turbine1D is an inverse-design code: you give it the shaft power and it returns
-the exit pressure. We want the exit static pressure to equal ambient, so we
-wrap it in a 1-D root find on shaft power. Blade speed is fixed by the chosen
-rpm and mean diameter, so the work coefficient follows as psi = (P/mdot)/u^2.
+the exit pressure. We want exit static pressure = ambient, so we root-find on
+shaft power. Blade speed is fixed by rpm and mean diameter, so the work
+coefficient follows as psi = (P/mdot)/u^2.
+
+Gas: RocketTurbines uses a calorically perfect gas. We set its Cp so that its
+isentropic enthalpy drop from the design inlet state to ambient equals the
+REAL-gas value from the fluids stage (CoolProp), so available energy is exact
+at the design point.
 """
 from __future__ import annotations
 
+import copy
 import math
+import time
 import warnings
 from functools import lru_cache
 
 import numpy as np
+from scipy.optimize import brentq  # used by matched_gas
 
 from sizer.config import MM, UM
+from sizer.fluids.blowdown import nozzle_throat_diameter
 from sizer.interfaces import FluidsTrace, TurbineDesign
 
 AIR_SPECIES = (("Nitrogen", "Oxygen", "Argon"), (0.7553, 0.2314, 0.0133), ("N2", "O2", "Ar"))
 
 
-@lru_cache(maxsize=4)
-def _gas(p_max: float):
+@lru_cache(maxsize=2)
+def _base_gas():
     from RocketTurbines.IdealGas import IdealGas
     species, fractions, cea = AIR_SPECIES
     return IdealGas(T_max=320.0, T_min=100.0, species=list(species), mass_fractions=list(fractions),
-                    cea_species=list(cea), P_max=p_max, P_min=1e5)
+                    cea_species=list(cea), P_max=2e6, P_min=1e5)
+
+
+def matched_gas(p_t0: float, T_t0: float, p_exit: float, dh_is: float):
+    """RocketTurbines gas with Cp chosen so cp*T0*(1-PR^(R/cp)) == real-gas dh_is."""
+    gas = copy.copy(_base_gas())
+    R = gas.R
+    pr = p_exit / p_t0
+    cp = brentq(lambda c: c * T_t0 * (1 - pr ** (R / c)) - dh_is, 1.2 * R, 20 * R)
+    gas.Cp, gas.Cv = cp, cp - R
+    gas.gamma = cp / (cp - R)
+    return gas
 
 
 @lru_cache(maxsize=4)
@@ -33,13 +53,147 @@ def _loss_model(rotor_type: str, extrapolation: str):
     return TraupelLossModel(extrapolation_method=extrapolation, rotor=rotor_type)
 
 
+def flow_coefficient(tc: dict, gas, mdot: float, T_t0: float, dh_is: float, p_exit: float, u: float,
+                     D: float) -> float:
+    """Rotor-exit flow coefficient phi = v_ax/u.
+
+    Either given directly (turbine.flow_coefficient) or, if that is null, derived from the
+    target blade height ratio turbine.blade_height_over_diameter (h/D) by continuity:
+        mdot = rho2 * phi*u * admission * pi*D*h
+    rho2 is estimated at ambient pressure with a typical 45% efficient expansion; the true
+    blade height comes out of RocketTurbines and is reported in the geometry.
+    """
+    if tc.get("flow_coefficient") is not None:
+        return float(tc["flow_coefficient"])
+    h = float(tc["blade_height_over_diameter"]) * D
+    T2 = T_t0 - 0.45 * dh_is / gas.Cp
+    rho2 = p_exit / (gas.R * T2)
+    phi = mdot / (rho2 * u * float(tc["admission_fraction"]) * math.pi * D * h)
+    return float(np.clip(phi, 0.05, 3.0))
+
+
+def converging_nozzle(p_t0: float, T_t0: float, p_amb: float, gas_model: str, gas_name: str) -> dict:
+    """Choked converging (no diverging section) nozzle, real gas.
+
+    The throat is found where the mass flux rho*v peaks along the isentrope (exact choking for a
+    real gas). If the throat pressure p* is above ambient the jet is under-expanded and finishes
+    expanding outside the nozzle; its useful (momentum-equivalent) velocity is
+        v_eff = v* + (p* - p_amb) / (rho* v*)
+    which is below the ideal fully-expanded velocity. We return the EQUIVALENT inlet total pressure
+    p_t0_eff whose isentropic expansion to ambient gives exactly v_eff, so the meanline (which always
+    expands to ambient) sees the converging nozzle's jet. The lost energy shows up in eta.
+    """
+    from scipy.optimize import brentq, minimize_scalar
+    from sizer.fluids.gas import isentropic_enthalpy_drop
+    dh_full = float(isentropic_enthalpy_drop(p_t0, T_t0, p_amb, gas_model, gas_name))
+    if gas_model == "perfect":
+        from sizer.fluids.gas import GASES
+        R, g = GASES[gas_name]
+        cp = g * R / (g - 1)
+
+        def flux(p):
+            T = T_t0 * (p / p_t0) ** ((g - 1) / g)
+            v = math.sqrt(max(2 * cp * (T_t0 - T), 0.0))
+            return p / (R * T) * v, v
+    else:
+        import CoolProp
+        from sizer.fluids.gas import COOLPROP_NAMES, _state
+        st = _state(COOLPROP_NAMES[gas_name])
+        st.update(CoolProp.PT_INPUTS, p_t0, T_t0)
+        h0, s0 = st.hmass(), st.smass()
+
+        def flux(p):
+            st.update(CoolProp.PSmass_INPUTS, p, s0)
+            v = math.sqrt(max(2 * (h0 - st.hmass()), 0.0))
+            return st.rhomass() * v, v
+    res = minimize_scalar(lambda p: -flux(p)[0], bounds=(0.35 * p_t0, 0.75 * p_t0), method="bounded",
+                          options={"xatol": 1e-5 * p_t0})
+    p_star = float(res.x)
+    G_star, v_star = flux(p_star)
+    if p_star <= p_amb:                  # not choked: behaves like a fully expanded nozzle
+        return dict(p_t0_eff=p_t0, dh_eff=dh_full, p_star=p_amb, v_star=math.sqrt(2 * dh_full),
+                    v_eff=math.sqrt(2 * dh_full), v_full=math.sqrt(2 * dh_full), underexpansion_loss=0.0)
+    v_eff = v_star + (p_star - p_amb) / G_star
+    dh_eff = 0.5 * v_eff**2
+    p_eff = brentq(lambda p: float(isentropic_enthalpy_drop(p, T_t0, p_amb, gas_model, gas_name)) - dh_eff,
+                   p_amb * (1 + 1e-6), p_t0, xtol=1.0)
+    return dict(p_t0_eff=p_eff, dh_eff=dh_eff, p_star=p_star, v_star=v_star, v_eff=v_eff,
+                v_full=math.sqrt(2 * dh_full), underexpansion_loss=1 - dh_eff / dh_full)
+
+
+def nozzle_area_ratio(mach: float, gamma: float) -> float:
+    g, M = gamma, max(mach, 1.0)
+    return (1 / M) * ((2 / (g + 1)) * (1 + 0.5 * (g - 1) * M**2)) ** ((g + 1) / (2 * (g - 1)))
+
+
+def nozzle_geometry(cfg: dict, A_total: float, h_stator: float, eps: float, alpha1: float,
+                    pitch: float) -> dict:
+    """C-D nozzle dimensions consistent with the meanline stator.
+
+    slot  (default): rectangular C-D passages of height = stator blade height, i.e. exactly the
+                     cascade RocketTurbines analyses. throat width = A_total / (n * h).
+    round:           drilled conical C-D holes, d = sqrt(4 A / (pi n)). The meanline assumes the
+                     jet fills the blade height, so round holes need blade height ~ hole size.
+    """
+    n = int(cfg["turbine"]["nozzle_count"])
+    shape = str(cfg["turbine"]["blades"].get("nozzle_shape", "slot")).lower()
+    if shape == "slot":
+        w_t, h_t = A_total / (n * h_stator), h_stator
+        w_e, h_e = eps * w_t, h_stator
+    elif shape == "round":
+        w_t = h_t = math.sqrt(4 * A_total / (math.pi * n))
+        w_e = h_e = w_t * math.sqrt(eps)
+    else:
+        raise ValueError(f"turbine.blades.nozzle_shape must be slot or round, got '{shape}'")
+    return dict(nozzle_shape=shape, nozzle_area_ratio=eps, nozzle_throat_width=w_t, nozzle_throat_height=h_t,
+                nozzle_exit_width=w_e, nozzle_exit_height=h_e, nozzle_throat_min_dim=min(w_t, h_t),
+                nozzle_footprint=w_e / max(math.cos(alpha1), 1e-3), nozzle_pitch=pitch)
+
+
 def _infeasible(msg: str, rpm: float, state: dict, u: float, c0: float) -> TurbineDesign:
     return TurbineDesign(feasible=False, message=msg, rpm=rpm, shaft_power=0.0, mdot=state["mdot"],
                          p_t0=state["p_t0"], T_t0=state["T_t0"], eta_ts=0.0, eta_tt=0.0, u=u,
-                         velocity_ratio=u / c0 if c0 else 0.0, v1=0.0, alpha1=0.0)
+                         velocity_ratio=u / c0 if c0 else 0.0, v1=0.0, alpha1=0.0,
+                         geometry={"violation": 1.0})
 
 
-def design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
+class DesignTimeout(RuntimeError):
+    """A RocketTurbines solve ran past the per-design time budget."""
+
+
+_DEADLINE = [math.inf]                   # perf_counter() time after which RocketTurbines aborts
+
+
+def _install_deadline_hook() -> None:
+    """Make RocketTurbines check the deadline on every entropy-rise evaluation (~2 ms each).
+    Both its solvers (Aitken and the slow least_squares fallback) call it every iteration, so a
+    solve can never overrun the budget by more than one evaluation."""
+    from RocketTurbines.Turbine1D import Turbine1D
+    if getattr(Turbine1D, "_deadline_hooked", False):
+        return
+    original = Turbine1D.calculate_entropy_rise
+
+    def checked(self, *args, **kwargs):
+        if time.perf_counter() > _DEADLINE[0]:
+            raise DesignTimeout("per-design time limit reached")
+        return original(self, *args, **kwargs)
+
+    Turbine1D.calculate_entropy_rise = checked
+    Turbine1D._deadline_hooked = True
+
+
+def design_turbine(cfg: dict, trace: FluidsTrace, time_limit_s: float | None = None) -> TurbineDesign:
+    """Size the turbine at the design point. time_limit_s caps the whole solve (used by the
+    search so every design evaluation stays under a fixed budget); None = no limit."""
+    _install_deadline_hook()
+    _DEADLINE[0] = time.perf_counter() + time_limit_s if time_limit_s else math.inf
+    try:
+        return _design_turbine(cfg, trace)
+    finally:
+        _DEADLINE[0] = math.inf
+
+
+def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
     from RocketTurbines.Turbine1D import Turbine1D
 
     tc = cfg["turbine"]
@@ -48,101 +202,202 @@ def design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
     p_amb = trace.ambient_pressure
 
     state = trace.at(float(tc["design_point_time_s"]))
-    p_t0, T_t0, mdot = state["p_t0"], state["T_t0"], state["mdot"]
+    p_t0, T_t0, mdot, dh_is = state["p_t0"], state["T_t0"], state["mdot"], state["dh_is"]
+    P_is = mdot * dh_is                  # real available power: efficiencies are referenced to this
+    nozzle_type = str(bl.get("nozzle_type", "cd")).lower()
+    if nozzle_type not in ("cd", "converging"):
+        raise ValueError(f"turbine.blades.nozzle_type must be cd or converging, got '{nozzle_type}'")
+    noz = None
+    if nozzle_type == "converging":
+        # The meanline sees the converging nozzle's (lower) equivalent jet; see converging_nozzle().
+        noz = converging_nozzle(p_t0, T_t0, p_amb, trace.gas_model, cfg["fluids"].get("gas", "air"))
+        p_t0, dh_is = noz["p_t0_eff"], noz["dh_eff"]
+    P_ref = mdot * dh_is                 # power available to the meanline (root-finder scale)
     rpm = float(tc["rpm"])
     D = float(tc["mean_diameter_mm"]) * MM
     u = math.pi * D * rpm / 60.0
+    c0 = math.sqrt(2 * state["dh_is"])   # spouting velocity of the REAL available drop
 
-    g, cp = trace.gamma, trace.cp
-    dh_is = cp * T_t0 * (1 - (p_amb / p_t0) ** ((g - 1) / g))
-    c0 = math.sqrt(2 * dh_is)
-    P_is = mdot * dh_is
-
-    gas = _gas(max(2e6, 1.2 * p_t0))
+    gas = matched_gas(p_t0, T_t0, p_amb, dh_is)
     loss_model = _loss_model(tc["loss_model"]["rotor_type"], tc["loss_model"]["extrapolation"])
+    phi = flow_coefficient(tc, gas, mdot, T_t0, dh_is, p_amb, u, D)
+
+    # Cheap pre-check (no RocketTurbines call): skip designs far outside the limits. Blade height
+    # is estimated as the target h/D ratio; the 50 % margin covers the difference to the real one.
+    if tc.get("flow_coefficient") is None:
+        h_est = float(tc["blade_height_over_diameter"]) * D
+        n_noz = int(tc["nozzle_count"])
+        if str(bl.get("nozzle_shape", "slot")).lower() == "slot":
+            throat_est = trace.nozzle_throat_area / (n_noz * h_est)
+        else:
+            throat_est = math.sqrt(4 * trace.nozzle_throat_area / (math.pi * n_noz))
+        gross = {
+            "tip speed": math.pi * (D + h_est) * rpm / 60.0 / float(lim["max_tip_speed_m_s"]) - 1,
+            "tip diameter": (D + h_est) / (float(lim["max_tip_diameter_mm"]) * MM) - 1,
+            "blade height": 1 - h_est / (float(lim["min_blade_height_mm"]) * MM),
+            "nozzle throat": 1 - throat_est / (float(lim["min_nozzle_throat_mm"]) * MM),
+        }
+        worst = max(gross, key=gross.get)
+        if gross[worst] > 0.5:
+            return _infeasible(f"pre-check: {worst} far outside limit ({gross[worst]:+.0%})", rpm, state, u, c0)
 
     fixed = dict(
-        gas=gas, flow_coefficient=float(tc["flow_coefficient"]), reaction_isentropic_tt=float(tc["reaction"]),
+        gas=gas, flow_coefficient=phi, reaction_isentropic_tt=float(tc["reaction"]),
         RPM=rpm, mdot=mdot, T_t0=T_t0, p_t0=p_t0,
         radial_clearance=float(bl["radial_clearance_mm"]) * MM,
-        no_blades_stator=int(cfg["fluids"]["nozzles"]["count"]), no_blades_rotor=int(bl["rotor_count"]),
+        no_blades_stator=int(tc["nozzle_count"]), no_blades_rotor=int(bl["rotor_count"]),
         chord_over_pitch_stator=float(bl["chord_over_pitch_stator"]),
         chord_over_pitch_rotor=float(bl["chord_over_pitch_rotor"]),
         t_TE_stator=float(bl["trailing_edge_stator_mm"]) * MM, t_TE_rotor=float(bl["trailing_edge_rotor_mm"]) * MM,
         Ra_roughness=float(bl["roughness_ra_um"]) * UM, loss_model=loss_model,
         admission_fraction=float(tc["admission_fraction"]),
         partial_admission_rotor=str(bl["partial_admission_rotor"]),
+        s_ax_over_pitch_rotor=float(bl.get("axial_gap_over_pitch", 0.35)),
+        rotor_width_to_chord=float(bl.get("rotor_width_to_chord", 1.0)),
         delta_s_estimate=[60.0, 40.0, 40.0])
+
+    # Warm start: RocketTurbines iterates on the blade-row entropy rises; the previous call
+    # (a nearby shaft power) is a far better initial guess than a fixed one.
+    warm = list(fixed.pop("delta_s_estimate"))
+    cache: dict[float, object] = {}
 
     def size(P: float):
         t = Turbine1D()
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")
-            t.size_turbine(work_coefficient_tt=(P / mdot) / u**2, shaft_power=P, **fixed)
-        return t, t.analysis_results_at_design_point["p_2"] - p_amb
+            t.size_turbine(work_coefficient_tt=(P / mdot) / u**2, shaft_power=P, delta_s_estimate=list(warm),
+                           **fixed)
+        r = t.analysis_results_at_design_point
+        ds = [r.get("delta_s_stator"), r.get("delta_s_rotor"), r.get("delta_s_rotor_additional")]
+        if all(v is not None and np.isfinite(v) and v > 0 for v in ds):
+            warm[:] = [max(float(v), 1.0) for v in ds]
+        cache[P] = t
+        return r["p_2"] - p_amb
 
-    # Scan shaft power for a bracket where exit pressure crosses ambient.
-    samples = []
-    for frac in np.linspace(0.05, 0.95, 19):
+    # Exit pressure falls as shaft power (efficiency) rises. Find P where p2 = ambient.
+    # "Annulus area exceeds..." means the exit is so over-expanded the blade would be taller
+    # than the radius: that's the p2 < ambient side (sign known, magnitude not).
+    errors: set[str] = set()
+    residuals: dict[float, float] = {}
+    tol = 0.005 * p_amb                  # accept |p2 - p_amb| < 0.5 %
+
+    def evaluate(frac: float):
+        """-> residual [Pa], -inf for the over-expanded error side, None for other failures."""
         try:
-            t, res = size(frac * P_is)
-            samples.append((frac * P_is, res, t))
-        except Exception as exc:  # noqa: BLE001 - any RocketTurbines failure = infeasible point
-            samples.append((frac * P_is, None, str(exc)))
+            r = size(frac * P_ref)
+            residuals[frac] = r
+            return r
+        except Exception as exc:  # noqa: BLE001 - any RocketTurbines failure
+            msg = str(exc)
+            errors.add(msg[:80])
+            return -math.inf if "annulus area exceeds" in msg else None
 
-    bracket = None
-    for (Pa, ra, _), (Pb, rb, tb) in zip(samples, samples[1:]):
-        if ra is not None and rb is not None and ra > 0 >= rb:
-            bracket = (Pa, ra, Pb, rb, tb)
+    # 1) bracket: start at a typical efficiency and step outwards
+    lo = hi = None                       # (frac, residual): lo has p2 > ambient, hi has p2 < ambient
+    for frac in (0.42, 0.28, 0.58, 0.16, 0.74, 0.07, 0.90):
+        if lo is not None and frac < lo[0] or hi is not None and frac > hi[0]:
+            continue                     # already outside the bracket we have
+        r = evaluate(frac)
+        if r is None:
+            continue
+        if r > 0 and (lo is None or frac > lo[0]):
+            lo = (frac, r)
+        elif r <= 0 and (hi is None or frac < hi[0]):
+            hi = (frac, r)
+        if abs(r) < tol or (lo and hi and lo[0] < hi[0]):
             break
-    if bracket is None:
-        errors = {s[2] for s in samples if s[1] is None}
-        ok = [s for s in samples if s[1] is not None]
-        hint = f"p2-p_amb range {min(s[1] for s in ok):.0f}..{max(s[1] for s in ok):.0f} Pa" if ok else ""
-        return _infeasible(f"no ambient-exit design found. {hint} errors: {sorted(errors)[:2]}", rpm, state, u, c0)
+    best_ok = min(residuals, key=lambda f: abs(residuals[f])) if residuals else None
+    if not (best_ok is not None and abs(residuals[best_ok]) < tol):
+        if lo is None or hi is None or lo[0] >= hi[0]:
+            ok = list(residuals.values())
+            hint = f"p2-p_amb {min(ok):.0f}..{max(ok):.0f} Pa" if ok else ""
+            return _infeasible(f"no ambient-exit design. {hint} {sorted(errors)[:1]}", rpm, state, u, c0)
+        # 2) Illinois regula falsi (bisection when one end only has a sign)
+        side = 0
+        for _ in range(25):
+            (fl, rl), (fh, rh) = lo, hi
+            if math.isfinite(rh):
+                mid = fh - rh * (fh - fl) / (rh - rl)
+                mid = min(max(mid, fl + 0.05 * (fh - fl)), fh - 0.05 * (fh - fl))
+            else:
+                mid = 0.5 * (fl + fh)
+            r = evaluate(mid)
+            if r is None:
+                break                    # solver failure inside the bracket: keep the best so far
+            if abs(r) < tol or fh - fl < 1e-3:
+                break
+            if r > 0:
+                lo = (mid, r)
+                if side == 1 and math.isfinite(hi[1]):
+                    hi = (hi[0], 0.5 * hi[1])
+                side = 1
+            else:
+                hi = (mid, r)
+                if side == -1:
+                    lo = (lo[0], 0.5 * lo[1])
+                side = -1
+    best = min(residuals, key=lambda f: abs(residuals[f]))
+    if abs(residuals[best]) > 0.03 * p_amb:
+        return _infeasible(f"exit pressure off ambient by {residuals[best]:.0f} Pa "
+                           f"(annulus/solver limit) {sorted(errors)[:1]}", rpm, state, u, c0)
 
-    # Bisection (robust to the solver occasionally failing inside the bracket).
-    Pa, ra, Pb, rb, best = bracket
-    for _ in range(40):
-        Pm = 0.5 * (Pa + Pb)
-        try:
-            tm, rm = size(Pm)
-        except Exception:  # noqa: BLE001
-            break
-        best = tm
-        if abs(rm) < 1e-4 * p_amb:
-            break
-        if rm > 0:
-            Pa = Pm
-        else:
-            Pb = Pm
-
-    t = best
+    t = cache[best * P_ref]
     r = t.analysis_results_at_design_point
     geometry = dict(D_mean=t.D_mean, D_tip=t.D_tip, D_hub=t.D_hub, D_euler=t.D_Euler, blade_height=t.l_rotor,
                     rotor_chord=t.c_rotor, rotor_pitch=t.p_rotor, rotor_width=t.width_rotor,
                     stator_chord=t.c_stator, stator_pitch=t.p_stator, axial_gap=t.s_ax,
                     tip_speed=math.pi * t.D_tip * rpm / 60.0, stator_exit_mach=r["M_s1"],
-                    nozzle_throat_area=trace.nozzle_throat_area)
+                    nozzle_throat_area=trace.nozzle_throat_area,
+                    nozzle_throat_diameter=nozzle_throat_diameter(cfg), effective_cp=gas.Cp,
+                    alpha1_deg=math.degrees(float(r["alpha_1"])), flow_coefficient=phi)
+    # Exit/throat area ratio by continuity with the real (lossy) exit state; fall back to isentropic.
+    eps = mdot / (float(r["rho_1"]) * float(r["v_1"]) * trace.nozzle_throat_area)
+    if not (1.0 <= eps < 50):
+        eps = nozzle_area_ratio(float(r["M_s1_ideal"]), gas.gamma)
+    if nozzle_type == "converging":
+        eps = 1.0                        # exit = throat; expansion to ambient happens outside
+    geometry.update(nozzle_geometry(cfg, trace.nozzle_throat_area, t.l_stator, eps, float(r["alpha_1"]),
+                                    t.p_stator))
+    geometry["nozzle_type"] = nozzle_type
+    if noz is not None:
+        geometry.update(nozzle_p_star=noz["p_star"], nozzle_v_star=noz["v_star"], nozzle_v_eff=noz["v_eff"],
+                        nozzle_v_full=noz["v_full"], nozzle_underexpansion_loss=noz["underexpansion_loss"],
+                        nozzle_p_t0_equivalent=noz["p_t0_eff"])
     losses = {}
-    for source in (r, t.blade_row_results_at_design_point or {}):
+    for source in (r, t.blade_row_results_at_design_point or {}, t.loss_model_results_at_design_point or {}):
         for k, v in source.items():
             if k.startswith("zeta") and isinstance(v, (int, float, np.floating)) and np.isfinite(v):
                 losses[k] = float(v)
 
-    problems = []
-    if geometry["tip_speed"] > float(lim["max_tip_speed_m_s"]):
-        problems.append(f"tip speed {geometry['tip_speed']:.0f} m/s > limit")
-    if geometry["blade_height"] < float(lim["min_blade_height_mm"]) * MM:
-        problems.append(f"blade height {geometry['blade_height'] / MM:.2f} mm < limit")
-    if geometry["D_tip"] > float(lim["max_tip_diameter_mm"]) * MM:
-        problems.append(f"tip diameter {geometry['D_tip'] / MM:.0f} mm > limit")
-    exit_err = abs(r["p_2"] - p_amb) / p_amb
-    if exit_err > 0.02:
-        problems.append(f"exit pressure off ambient by {100 * exit_err:.1f}%")
+    # Normalised limit violations (0 = feasible). The optimiser uses the sum as a penalty.
+    violations = {
+        "tip speed": geometry["tip_speed"] / float(lim["max_tip_speed_m_s"]) - 1,
+        "blade height": 1 - geometry["blade_height"] / (float(lim["min_blade_height_mm"]) * MM),
+        "tip diameter": geometry["D_tip"] / (float(lim["max_tip_diameter_mm"]) * MM) - 1,
+        # smallest throat dimension of the nozzle the meanline actually implies (slot width / hole diameter)
+        "nozzle throat": 1 - geometry["nozzle_throat_min_dim"] / (float(lim["min_nozzle_throat_mm"]) * MM),
+    }
+    if geometry["nozzle_shape"] == "round":
+        # drilled holes: the jet must cover most of the blade height and the hole footprints
+        # (stretched by 1/cos(alpha1)) must fit side by side in the admitted arc
+        k = float(lim.get("round_nozzle_max_blade_over_jet", 1.5))
+        violations["blade taller than jet"] = geometry["blade_height"] / (k * geometry["nozzle_exit_height"]) - 1
+        violations["nozzle footprint"] = geometry["nozzle_footprint"] / t.p_stator - 1
+    # True impulse blading: rotor exit metal angle = -inlet angle (symmetric blade).
+    asym = abs(math.degrees(float(r["beta_1"]) + float(r["beta_2"])))
+    geometry.update(beta1_deg=math.degrees(float(r["beta_1"])), beta2_deg=math.degrees(float(r["beta_2"])),
+                    blade_asymmetry_deg=asym)
+    if lim.get("max_blade_angle_asymmetry_deg") is not None:
+        # normalised so 1.0 = 30 deg beyond the tolerance
+        violations["blade symmetry"] = (asym - float(lim["max_blade_angle_asymmetry_deg"])) / 30.0
+    if lim.get("max_nozzle_angle_deg") is not None:
+        violations["nozzle angle"] = abs(geometry["alpha1_deg"]) / float(lim["max_nozzle_angle_deg"]) - 1
+    problems = [f"{k} limit ({v:+.1%})" for k, v in violations.items() if v > 1e-3]   # 0.1% tolerance
+    geometry["violation"] = float(sum(max(v, 0.0) for v in violations.values()))
 
     return TurbineDesign(
         feasible=not problems, message="; ".join(problems) or "ok", rpm=rpm,
-        shaft_power=float(r["P_shaft"]), mdot=mdot, p_t0=p_t0, T_t0=T_t0,
-        eta_ts=float(r["eta_ts"]), eta_tt=float(r["eta_tt"]), u=float(r["u"]), velocity_ratio=float(r["u"]) / c0,
-        v1=float(r["v_1"]), alpha1=float(r["alpha_1"]), geometry=geometry, losses=losses, raw=t)
+        shaft_power=float(r["P_shaft"]), mdot=mdot, p_t0=state["p_t0"], T_t0=T_t0,
+        eta_ts=float(r["P_shaft"]) / P_is, eta_tt=float(r["eta_tt"]), u=float(r["u"]),
+        velocity_ratio=float(r["u"]) / c0, v1=float(r["v_1"]), alpha1=float(r["alpha_1"]),
+        geometry=geometry, losses=losses, raw=t)

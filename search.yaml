@@ -1,0 +1,71 @@
+# =============================================================================
+# DESIGN SEARCH RANGES  —  python run.py --search            (uses this file)
+#                          python run.py --search other.yaml
+#
+# Every value not listed here is taken from config.yaml (the fixed problem:
+# tanks, regulator = 125 psig, calibrated hose CdA, manufacturing limits, ...).
+# Goal: maximise turbine shaft energy over the 30 s run (turbine.objective in
+# config.yaml). The gear ratio / generator are chosen later from the exported
+# turbine map, so they are not searched here.
+#
+# How it searches (one global optimisation, ~5 min on 20 cores):
+#   1. blowdown-side keys (fluids.* / ambient.* / run.*) need a FullFlow run each:
+#      their grid is run once in parallel and CACHED (results/.cache); continuous
+#      ones (throat area) are interpolated between grid points during the search
+#   2. ONE differential-evolution run over every parameter below
+#   3. the best design is re-run with an exact blowdown
+#
+# Spec formats:
+#   {min: a, max: b}                 continuous
+#   {min: a, max: b, integer: true}  integer
+#   {values: [..]}                   discrete set (numbers or strings)
+#   blowdown-side {min, max} also takes n = grid points for interpolation (default 7)
+# To freeze a variable, comment its line out (its config.yaml value is used).
+# =============================================================================
+
+parameters:
+  # --- air supply (blowdown grid, interpolated) ----------------------------
+  # fluids.tanks.count is fixed at 1 (only one tank) - set in config.yaml
+  # Total nozzle throat area. With the ~4 mm^2 hose the useful range is small:
+  # below ~3 mm^2 the nozzles starve the flow, above ~10 mm^2 the hose chokes first.
+  fluids.nozzles.total_throat_area_mm2:    {min: 2.0, max: 10.0, n: 9}
+
+  # --- operating point -----------------------------------------------------
+  turbine.rpm:                             {min: 5000, max: 20000}
+  # turbine.design_point_time_s:           {min: 0, max: 30}    # FROZEN: regulated flow is ~steady, barely matters
+
+  # --- rotor size / flow path ---------------------------------------------
+  turbine.mean_diameter_mm:                {min: 30, max: 150}
+  turbine.blade_height_over_diameter:      {min: 0.01, max: 0.35}
+  turbine.admission_fraction:              {min: 0.02, max: 1.0}
+  turbine.nozzle_count:                    {min: 1, max: 12, integer: true}
+
+  # --- blading -------------------------------------------------------------
+  turbine.blades.rotor_count:              {min: 8, max: 150, integer: true}
+  # FROZEN (good designs found across ~95% of each range in the 6900-design search; uncomment to free):
+  # turbine.blades.chord_over_pitch_rotor: {min: 1.2, max: 4.0}
+  # turbine.blades.chord_over_pitch_stator: {min: 0.8, max: 3.5}
+  # turbine.blades.axial_gap_over_pitch:   {min: 0.15, max: 1.0}
+  # turbine.blades.rotor_width_to_chord:   {min: 0.6, max: 1.2}
+  turbine.blades.partial_admission_rotor:  {values: [free, enclosed]}
+  turbine.blades.nozzle_shape:             {values: [slot, round]}
+  # turbine.blades.nozzle_type:            {values: [converging, cd]}   # baseline: converging (config.yaml)
+
+  # --- stage type (impulse by default; uncomment to let it use some reaction) --
+  # turbine.reaction:                      {min: 0.0, max: 0.3}
+
+  # Manufacturing values are fixed in config.yaml on purpose (not design freedoms):
+  #   turbine.blades.trailing_edge_*_mm, radial_clearance_mm, roughness_ra_um
+  # Hard limits (tip speed, min blade height, max tip diameter, min nozzle throat)
+  # are in config.yaml -> turbine.limits.
+
+optimizer:
+  time_limit_s: 900           # hard wall-clock budget for the whole search (blowdowns + optimiser)
+  eval_time_limit_s: 0.8      # hard cap per design evaluation; designs needing longer count as failed
+  popsize: 6                  # population = popsize x number of parameters (9 -> 54 designs/gen)
+  maxiter: 400                # generations (the time limit usually stops it first)
+  tol: 0.001                  # convergence: stop when population spread is small
+  mutation: [0.5, 1.0]
+  recombination: 0.7
+  seed: 1
+  workers: -1                 # -1 = all CPU cores

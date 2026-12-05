@@ -1,49 +1,47 @@
-# Drivetrain section (gearbox + generator + load)
+# Generator side (gearbox + generator + load)
 
-This folder belongs to whoever owns the gearbox and generator. The fluids and turbine stages never import anything from here except through `evaluate()`.
+The turbine and generator are designed separately:
 
-## What you receive
+- **Turbine side** (`python run.py` or `python run.py --search`) designs the turbine and exports its **performance map**: shaft torque and power vs rpm at every 10 Hz sample of the 30 s run.
+- **Generator side** (you) reads that map and picks the **gear ratio** (and generator and load resistor) that maximise electrical energy into the load.
 
-A `TurbineShaftModel` from [`sizer/interfaces.py`](../interfaces.py):
+## The hand-off files
 
-All time series are on the shared **10 Hz** grid (`time` = 0, 0.1, … 30.0 s). Your outputs must use the same grid.
+They're written to `results/<run.name>/` by every turbine run.
 
-| field | meaning |
+| file | contents |
 |---|---|
-| `time` | s, 10 Hz grid |
-| `stall_torque[k]` | turbine torque at 0 rpm [N·m] at sample k |
-| `runaway_rpm[k]` | turbine speed at which torque reaches zero, at sample k |
-| `torque(t, rpm)` | helper: `stall·(1 − rpm/runaway)`, interpolated in time, for ODE solvers |
-| `power(t, rpm)` | the same thing as power [W] |
-| `rotor_inertia` | turbine rotor inertia [kg·m²] |
-| `duration` | scored run length [s] (30) |
-| `design` | `TurbineDesign`: design rpm, shaft power, efficiency and geometry |
+| `turbine_map.csv` | long table `time_s, rpm, torque_Nm, power_W`: 301 time samples (0.0 … 30.0 s) × an rpm grid (`turbine.map.n_rpm`, 0 … max runaway rpm) |
+| `turbine_torque_lines.csv` | the exact compact form: `time_s, stall_torque_Nm, runaway_rpm`. Torque at any speed is `stall_torque · (1 − rpm/runaway_rpm)`, clipped at 0 |
+| `turbine_map_meta.json` | sample rate, duration, turbine design (rpm, diameters, efficiency, **rotor inertia** for spin-up) and turbine-only energy figures |
 
-The air supply decays during the run, so torque depends on `t`. Your load sets the speed, so you decide the rpm trajectory.
+The torque falls linearly with speed at every instant, so `turbine_torque_lines.csv` loses nothing and is the easiest to use in an ODE. Peak turbine power at time t is at `runaway_rpm/2`.
 
-## What you return
+Turbine-only reference energies in the meta file:
+- `energy_best_constant_rpm_j`: the best possible with the shaft at one constant speed;
+- `energy_max_power_tracking_j`: the upper bound, if the load could track peak power continuously.
 
-A `DrivetrainResult` on the same 10 Hz grid: time, turbine rpm, shaft power, **electrical power into the load (the score)**, energy, 30 s average and best 1 s peak (`interfaces.rolling_peak` computes the peak for you). Put anything else (current, voltage, gearbox losses) in `extra`.
+Your electrical energy will be below these because of gearbox and generator losses.
 
-## Plugging in
-
-1. Write `def evaluate(shaft: TurbineShaftModel, cfg: dict) -> DrivetrainResult` anywhere, for example `sizer/drivetrain/my_model.py`.
-2. Put your inputs under `drivetrain:` in `config.yaml`. That section is passed to you as is (`cfg["drivetrain"]`), so add whatever keys you need.
-3. Set `drivetrain.model: sizer.drivetrain.my_model:evaluate`, or register a short name in `BUILTIN` in `__init__.py`.
-4. Run `python run.py`, or `python run.py --sweep` with your keys in `sweep:` (for example `drivetrain.gear_ratio`, `drivetrain.load_resistance_ohm`).
-
-To test without running the fluids and turbine stages, build a fake shaft model:
+Minimal reader:
 
 ```python
 import numpy as np
-from sizer.interfaces import TurbineShaftModel
-from sizer.interfaces import time_grid
-t = time_grid(30.0, 10)                    # 0, 0.1, ... 30.0
-shaft = TurbineShaftModel(design=None, time=t, stall_torque=1.5 * (1 - t / 60),
-                          runaway_rpm=np.full_like(t, 60000.0), rotor_inertia=2e-4, duration=30.0)
+lines = np.genfromtxt("results/baseline/turbine_torque_lines.csv", delimiter=",", names=True)
+t, stall, runaway = lines["time_s"], lines["stall_torque_Nm"], lines["runaway_rpm"]
+def turbine_torque(k, rpm):            # k = sample index (10 Hz)
+    return max(stall[k] * (1 - rpm / runaway[k]), 0.0)
 ```
 
-## Built-ins
+## Rules
 
-- `fixed_speed`: the turbine is held at design rpm and the score is shaft energy. Used to optimise the turbine side on its own.
-- `pmdc_placeholder`: spin-up ODE, a constant-efficiency gearbox, an ideal brushed DC generator and a resistor. **The motor constants in config.yaml are guesses**; replace them with datasheet values.
+- **Everything is on the 10 Hz grid** (t = 0, 0.1, …, 30.0 s). Outputs must use the same grid.
+- **Your inputs go under `drivetrain:` in `config.yaml`.**
+
+## Optional: running inside this pipeline
+
+If you'd rather plug your model straight into the pipeline (to get both sides in one run), write `def evaluate(shaft: TurbineShaftModel, cfg: dict) -> DrivetrainResult` (see [`sizer/interfaces.py`](../interfaces.py)) and set `drivetrain.model: your.module:evaluate`. `run.py` then reports electrical energy next to the turbine figures. The turbine search does **not** use the drivetrain; the turbine is optimised on shaft energy alone.
+
+Built-ins:
+- `fixed_speed`: shaft held at design rpm, "electrical" = shaft power.
+- `pmdc_placeholder`: spin-up ODE, gearbox, ideal brushed DC generator and resistor. Its motor constants are guesses.

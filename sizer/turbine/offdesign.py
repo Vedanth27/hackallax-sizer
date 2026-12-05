@@ -23,10 +23,8 @@ from sizer.interfaces import FluidsTrace, TurbineDesign, TurbineShaftModel
 
 
 def spouting_velocity(trace: FluidsTrace) -> np.ndarray:
-    g = trace.gamma
-    dh = trace.cp * trace.inlet_total_temperature * (
-        1 - (trace.ambient_pressure / trace.inlet_total_pressure) ** ((g - 1) / g))
-    return np.sqrt(2 * np.maximum(dh, 0.0))
+    """c0 = sqrt(2 * dh_is), real-gas isentropic drop from the fluids stage."""
+    return np.sqrt(2 * np.maximum(trace.isentropic_enthalpy_drop, 0.0))
 
 
 def build_shaft_model(cfg: dict, trace: FluidsTrace, design: TurbineDesign) -> TurbineShaftModel:
@@ -39,8 +37,7 @@ def build_shaft_model(cfg: dict, trace: FluidsTrace, design: TurbineDesign) -> T
     rpm_d = design.rpm
     u_d = design.u
     c0 = spouting_velocity(trace)
-    c0_d = math.sqrt(2 * trace.cp * design.T_t0 * (
-        1 - (trace.ambient_pressure / design.p_t0) ** ((trace.gamma - 1) / trace.gamma)))
+    c0_d = float(np.interp(float(tc["design_point_time_s"]), trace.time, c0))
 
     cu1_d = design.v1 * math.sin(design.alpha1)
     # Infeasible/failed designs have zero power -> K = 0 -> zero torque everywhere.

@@ -1,7 +1,8 @@
 """CLI entry point.
 
     python run.py                          # single case from config.yaml
-    python run.py --sweep                  # grid sweep from the `sweep:` section
+    python run.py --search                 # optimise over the ranges in search.yaml
+    python run.py --search my_ranges.yaml  # ...or another ranges file
     python run.py --set turbine.rpm=25000 --set drivetrain.model=fixed_speed
     python run.py other_config.yaml
 """
@@ -9,26 +10,55 @@ from __future__ import annotations
 
 import argparse
 import json
+import sys
+import time
 from pathlib import Path
 
+from tqdm.auto import tqdm
+
 from sizer.config import get_path, load_config, parse_cli_value
-from sizer.pipeline import CaseResult, run_case
+from sizer.pipeline import CaseResult
 
 
-def print_case(case: CaseResult) -> None:
-    s = case.summary()
-    width = max(len(k) for k in s)
-    print("\n=== Case summary ===")
-    for k, v in s.items():
-        print(f"  {k:<{width}}  {v:.4g}" if isinstance(v, float) else f"  {k:<{width}}  {v}")
-    if case.design.raw is not None:
-        case.design.raw.print_geometry()
+def report_case(case: CaseResult, out_dir: Path) -> str:
+    """Save (and return) the full performance report (performance.txt / performance.json)."""
+    from sizer.report import format_report, performance_report
+    rep = performance_report(case)
+    text = format_report(rep)
+    if case.drivetrain is not None:
+        e = case.drivetrain
+        text += (f"\n\n--- drivetrain ({case.cfg['drivetrain']['model']}) ---\n"
+                 f"  electrical energy {e.energy_j / 1e3:.3f} kJ, avg {e.average_power_w:.1f} W, "
+                 f"peak 1 s {e.peak_1s_power_w:.1f} W")
+    out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "performance.txt").write_text(text, encoding="utf-8")
+    (out_dir / "performance.json").write_text(json.dumps(rep, indent=2, default=float), encoding="utf-8")
+    return text
+
+
+def check_environment() -> None:
+    """Fail early (with the fix) if run outside the project venv."""
+    missing = []
+    for mod in ("fullflow", "RocketTurbines", "thermoprop", "CoolProp", "tqdm"):
+        try:
+            __import__(mod)
+        except ImportError:
+            missing.append(mod)
+    if missing:
+        raise SystemExit(
+            f"Missing packages {missing} for {sys.executable}.\n"
+            "You are probably not using the project venv. Either activate it:\n"
+            "    Git Bash:    source .venv/Scripts/activate\n"
+            "    PowerShell:  .venv\\Scripts\\Activate.ps1\n"
+            "or call it directly:  .venv/Scripts/python run.py ...")
 
 
 def main() -> None:
+    check_environment()
     ap = argparse.ArgumentParser(description="Air turbine sizer")
     ap.add_argument("config", nargs="?", default="config.yaml")
-    ap.add_argument("--sweep", action="store_true", help="run the grid in the `sweep:` section")
+    ap.add_argument("--search", nargs="?", const="search.yaml", default=None, metavar="RANGES_YAML",
+                    help="optimise the design over the ranges in RANGES_YAML (default search.yaml)")
     ap.add_argument("--set", action="append", default=[], metavar="KEY=VALUE",
                     help="override any config key, e.g. --set turbine.rpm=25000")
     args = ap.parse_args()
@@ -40,25 +70,56 @@ def main() -> None:
     cfg = load_config(args.config, overrides)
     out_dir = Path(cfg["run"]["output_dir"]) / cfg["run"]["name"]
 
-    if args.sweep:
-        from sizer.sweep import run_sweep
-        _, best = run_sweep(cfg, out_dir)
-        print(f"\nSweep table -> {out_dir / 'sweep.csv'}")
-        if best is None:
-            print("No feasible design in sweep.")
-            return
+    t0 = time.time()
+    if args.search:
+        from sizer.search import run_search
+        import yaml
+        with open(args.search, encoding="utf-8") as fh:
+            search_cfg = yaml.safe_load(fh)
+        _, best = run_search(cfg, search_cfg, out_dir)
+        print(f"Every evaluated design (best first) -> {out_dir / 'search.csv'}")
         case = best
-        print("Best case:", {k: get_path(case.cfg, k) for k in cfg["sweep"]})
+        if not case.design.feasible:
+            print("\nWARNING: no design met every limit. Showing the least-bad design found, which is "
+                  f"INFEASIBLE: {case.design.message}")
+        print("\n=== Best design ===")
+        for k in search_cfg["parameters"]:
+            print(f"  {k:<40} {get_path(case.cfg, k)}")
+        print(f"Full config of best design -> {out_dir / 'best_config.yaml'}"
+              f"  (re-run: python run.py {out_dir / 'best_config.yaml'})")
     else:
-        case = run_case(cfg)
+        from sizer.pipeline import get_fluids, run_case_with_trace
+        with tqdm(total=2, desc="case", unit="step", leave=False) as bar:
+            bar.set_postfix_str("blowdown (cached after first run)")
+            trace = get_fluids(cfg, progress=True)
+            bar.update()
+            bar.set_postfix_str("turbine design + map")
+            case = run_case_with_trace(cfg, trace)
+            bar.update()
+    t_case = time.time() - t0
 
-    print_case(case)
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "summary.json").write_text(json.dumps(case.summary(), indent=2, default=float))
-    if cfg["run"].get("make_plots", True):
-        from sizer.plotting import plot_case
-        plot_case(case, out_dir / "case.png")
-        print(f"Plots -> {out_dir / 'case.png'}")
+    make_plots = cfg["run"].get("make_plots", True)
+    files = []
+    with tqdm(total=4 if make_plots else 2, desc="outputs", unit="step", leave=False) as bar:
+        text = report_case(case, out_dir)
+        (out_dir / "summary.json").write_text(json.dumps(case.summary(), indent=2, default=float))
+        bar.update()
+        from sizer.turbine.map import export_map
+        files += export_map(case.map, case.design_info(), out_dir)
+        bar.update()
+        if make_plots:
+            from sizer.plotting import plot_case
+            plot_case(case, out_dir / "case.png")
+            files.append(out_dir / "case.png")
+            bar.update()
+            if case.design.raw is not None:
+                from sizer.turbine.blading import plot_blading
+                plot_blading(case.design, out_dir / "blades.png")
+                files.append(out_dir / "blades.png")
+            bar.update()
+    print("\n" + text)
+    print(f"\nOutputs in {out_dir}: performance.txt/.json, summary.json, " + ", ".join(Path(f).name for f in files))
+    print(f"Case computed in {t_case:.1f} s, total {time.time() - t0:.1f} s")
 
 
 if __name__ == "__main__":

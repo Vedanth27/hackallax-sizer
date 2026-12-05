@@ -2,8 +2,9 @@
 # Hackallax air-turbine sizer — SINGLE source of truth for every input.
 #
 # Units are in the key names (_psi, _mm, _gal, ...). Everything is converted
-# to SI inside the code. Any key here can be swept (see `sweep:` at the bottom)
-# or overridden from the CLI:  python run.py --set turbine.rpm=25000
+# to SI inside the code. Design-variable RANGES live in search.yaml.
+# Single case:  python run.py   |  optimise:  python run.py --search
+# Override any key from the CLI:  python run.py --set turbine.rpm=25000
 # =============================================================================
 
 run:
@@ -25,15 +26,33 @@ ambient:
 # -----------------------------------------------------------------------------
 fluids:
   gas: air
-  gas_model: perfect          # perfect (constant cp, valid to ~100 K) | thermoprop (only >= 200 K)
+  gas_model: real             # real = CoolProp air EOS (valid to 60 K) | perfect = constant cp (fast)
 
   tanks:
-    count: 1                  # 1, 2 or 3 x 15 gal per the spec (manifolded = one lumped volume)
+    count: 1                  # we have ONE 15 gal tank (fixed, not searched)
     volume_each_gal: 15.0
     initial_pressure_psig: 225.0   # 225 psi is the tank rating — confirm compressor cut-out
-    # Wall heat transfer into the gas, h*A per tank [W/K]. 0 = adiabatic (conservative).
-    # Natural convection inside a 15 gal steel tank is roughly 5-20 W/K.
-    wall_hA_w_per_k_each: 0
+    # Wall heat into the gas. Baseline = power law calibrated on the IMG3170 blowdown
+    # (python fit_hose_cda.py --write): q = C * (T_wall - T_gas)^n per tank, n ~ 0.5.
+    #   model: power | natural (natural-convection h(Ra) * area * natural_h_scale) | constant (wall_hA_w_per_k_each)
+    wall_heat:
+      model: power
+      power_c_each: 67.881        # W/K^n
+      power_n: 0.4000
+      wall_area_m2_each: 0.87   # natural only
+      natural_h_scale: 1.0      # natural only
+    wall_hA_w_per_k_each: 0     # constant only
+
+  # Pressure regulator between the tank and the supply line. REQUIRED by the rules:
+  # set to 125 psig -- not a design variable. Droop/sensitivity values from fit_hose_cda.py.
+  #   p_out = min(setpoint + inlet_sensitivity*(p_tank - reference_inlet) - droop*mdot,  p_tank - dropout_dp)
+  regulator:
+    enabled: true
+    setpoint_psig: 125.0      # fixed requirement
+    reference_inlet_psig: 200.0
+    inlet_sensitivity: 0.0243    # d(p_out)/d(p_tank) [-]
+    droop_psi_per_g_s: 0.0000    # outlet drop per g/s of flow (solved with a FullFlow Balance)
+    dropout_dp_psi: 0.00
 
   # Tank -> turbine plumbing (hose, 1/4" industrial QD, fittings).
   supply_line:
@@ -41,23 +60,23 @@ fluids:
                               # hose = 0-D compressible friction model from the hose list below
 
     cda:                      # first non-null wins: cda_mm2, then cv, then diameter * Cd
-      cda_mm2: null           # <- paste the fit_cda.py result here
+      cda_mm2: 4.022          # calibrated: tank->regulator->hose blowdown (python fit_hose_cda.py --write)
       cv: null                # effective area [mm^2] ~= 18 * Cv
       effective_diameter_mm: 6.35
       discharge_coefficient: 0.80
 
     hose:
       segments:               # in flow order; each a straight run of hose/pipe
-        - {name: shop hose, length_m: 7.6, id_mm: 6.35, roughness_um: 5.0}
+        - {name: shop hose, length_m: 6, id_mm: 6.35, roughness_um: 5.0}
       fittings:               # minor losses: give `k` (referred to id_mm) OR `cv`
         - {name: QD coupler + plug, cv: 1.0, id_mm: 6.35}
         - {name: tank valve + elbows, k: 2.0, id_mm: 6.35}
 
-  # Turbine stator nozzles (converging-diverging). Total throat area =
-  # count * pi/4 * d^2. This is THE key fluids/turbine coupling variable.
+  # Turbine stator nozzles (converging-diverging). The blowdown only sees the TOTAL
+  # throat area; the nozzle count is a turbine choice (turbine.nozzle_count).
+  # Nozzle dimensions follow from this + turbine.nozzle_count + turbine.blades.nozzle_shape.
   nozzles:
-    count: 3
-    throat_diameter_mm: 3.0
+    total_throat_area_mm2: 5.0   # total over all nozzles
     expansion_ratio: 2.0      # exit/throat area; doesn't change choked mdot
 
   solver:
@@ -68,24 +87,35 @@ fluids:
 # -----------------------------------------------------------------------------
 turbine:
   # Design-point time in the blowdown used to size the turbine [s].
-  # The run is near-steady (choked supply line), so mid-run is a good default.
-  design_point_time_s: 15.0
+  design_point_time_s: 7.0
 
-  rpm: 20000.0
-  mean_diameter_mm: 100.0     # Euler/mean blade diameter -> sets blade speed u
-  admission_fraction: 0.20    # fraction of circumference with nozzles
-  flow_coefficient: 0.30      # v_axial / u at rotor exit (sets blade height)
+  rpm: 74600.0
+  nozzle_count: 1             # stator nozzles in the admitted arc
+  mean_diameter_mm: 50.2     # Euler/mean blade diameter -> sets blade speed u
+  admission_fraction: 0.069    # fraction of circumference with nozzles
+  blade_height_over_diameter: 0.1136   # rotor blade height / mean diameter
+  flow_coefficient: null      # v_axial/u at rotor exit; null = derived from blade height ratio
   reaction: 0.0               # 0 = pure impulse
 
   blades:
-    rotor_count: 40
-    chord_over_pitch_stator: 1.5
-    chord_over_pitch_rotor: 2.5
+    rotor_count: 90
+    chord_over_pitch_stator: 1.89
+    chord_over_pitch_rotor: 2.86
     trailing_edge_stator_mm: 0.5
     trailing_edge_rotor_mm: 0.5
     radial_clearance_mm: 0.20
     roughness_ra_um: 3.0      # ~3 um machined; 3D prints are 5-15 um
-    partial_admission_rotor: free   # free | enclosed
+    partial_admission_rotor: enclosed   # free | enclosed
+    # slot  = rectangular C-D passages as tall as the blade (what the meanline analyses);
+    #         throat width = total_throat_area / (nozzle_count * blade_height)
+    # round = drilled C-D holes; blade height must stay near the hole size
+    nozzle_shape: slot
+    # converging = plain choked nozzle (throat = exit), under-expanded jet finishes expanding
+    #              outside the nozzle (BASELINE: simplest to make)
+    # cd         = converging-diverging nozzle, fully expanded to ambient
+    nozzle_type: converging
+    axial_gap_over_pitch: 0.44      # stator-rotor axial gap / rotor pitch (Traupel: 0.3-0.35)
+    rotor_width_to_chord: 0.615       # rotor axial width / chord
 
   loss_model:
     rotor_type: impulse_high_M      # impulse_low_M | impulse_high_M | reaction
@@ -99,22 +129,43 @@ turbine:
 
   rotor_inertia_kg_m2: 2.0e-4       # for spin-up; ~100 mm Al disk
 
-  # Design-search guard rails: designs violating these are flagged infeasible.
+  # What the turbine search maximises (turbine shaft energy over the run; no generator model):
+  #   design_rpm         - energy with the shaft held at turbine.rpm (DEFAULT: performance is
+  #                        evaluated at the speed RocketTurbines actually analysed)
+  #   best_constant_rpm  - energy at the best single constant rpm; relies on the linear off-design
+  #                        torque model far from design speed (it ignores u^3 disk friction etc.)
+  #   max_power_tracking - energy if the load tracks peak power every instant (upper bound)
+  objective: design_rpm
+
+  # Turbine map exported for the generator side (torque/power vs rpm at every 10 Hz sample).
+  map:
+    rpm_max: null             # null = highest runaway rpm in the run
+    n_rpm: 61
+
+  # Hard limits (physics / manufacturing). Designs breaking these are infeasible.
   limits:
-    max_tip_speed_m_s: 300.0
-    min_blade_height_mm: 2.0
-    max_tip_diameter_mm: 150.0
+    max_tip_speed_m_s: 230.0        # rotor burst / material
+    min_blade_height_mm: 1.0        # smallest blade you can make
+    max_tip_diameter_mm: 150.0      # fits the 150 mm motor mount
+    min_nozzle_throat_mm: 0.8       # smallest nozzle throat dimension you can make (slot width or
+                                    # hole diameter, see blades.nozzle_shape)
+    max_blade_angle_asymmetry_deg: null  # optional symmetric-blade check |beta1 + beta2| <= value (deg);
+                                         # OFF: impulse is enforced by turbine.reaction = 0 (no rotor pressure drop)
+    max_nozzle_angle_deg: 80.0      # nozzle angle from AXIAL; beyond ~80 deg the jet is ~tangential,
+                                    # unbuildable and outside the loss correlations (null = off)
 
 # -----------------------------------------------------------------------------
 # DRIVETRAIN  (sizer/drivetrain) — gearbox + generator + load. OWNED BY TEAMMATE.
 # `model` picks the implementation:
-#   fixed_speed      -> turbine held at design rpm, scores shaft energy (turbine-only work)
+#   none             -> don't run a drivetrain (turbine side only; the generator side reads
+#                       results/<name>/turbine_map.csv and picks the gear ratio itself)
+#   fixed_speed      -> turbine held at design rpm, 'electrical' = shaft power
 #   pmdc_placeholder -> simple gearbox + brushed DC generator + resistor, with spin-up ODE
 #   some.module:fn   -> any plug-in function with the drivetrain interface
 # Everything under `drivetrain:` is passed through untouched to the chosen model.
 # -----------------------------------------------------------------------------
 drivetrain:
-  model: fixed_speed          # switch to pmdc_placeholder / teammate's module for full-system runs
+  model: none                 # none | fixed_speed | pmdc_placeholder | module:function
   gear_ratio: 12.0                 # turbine rpm / generator rpm
   gearbox_efficiency: 0.95
   generator: baldor_2hp             # key into `generators` below
@@ -128,13 +179,6 @@ drivetrain:
     baldor_1hp:    {ke_v_per_krpm: 36.0, armature_ohm: 1.30, inertia_kg_m2: 4.0e-3,  max_current_a: 9.7}
     baldor_2hp:    {ke_v_per_krpm: 72.0, armature_ohm: 1.20, inertia_kg_m2: 6.0e-3,  max_current_a: 10.0}
 
-# -----------------------------------------------------------------------------
-# SWEEP — full-factorial grid over ANY dotted key above.
-#   list           -> explicit values
-#   {linspace: [start, stop, n]}
-# Run with:  python run.py --sweep
-# Objective: electrical energy over the run (shaft energy if fixed_speed).
-# -----------------------------------------------------------------------------
 test_data:
   # Tank blowdown through the supply line to atmosphere (no turbine).
   # Used by fit_cda.py to fit the combined CdA and check the hose model.
@@ -154,9 +198,33 @@ test_data:
       min_pressure_psig: 3.0  # ignore the tail where the gauge is unreliable
     fit_heat_transfer: true   # also fit wall h*A (else use fluids.tanks.wall_hA_w_per_k_each)
 
-# -----------------------------------------------------------------------------
-sweep:
-  fluids.nozzles.throat_diameter_mm: {linspace: [2.5, 4.0, 4]}
-  turbine.rpm: [20000, 30000, 40000]
-  turbine.mean_diameter_mm: [80, 100, 120]
-  turbine.admission_fraction: [0.15, 0.25]
+  # Tank -> regulator -> plastic hose -> atmosphere (IMG3170). Used by fit_hose_cda.py
+  # to fit the hose CdA (regulator outlet -> atmosphere) and compare FullFlow to the data.
+  regulated_blowdown:
+    csv: blowdown_real_IMG3170.csv
+    time_column: time_s
+    tank_pressure_column: tank_psig_raw          # raw gauge readings (blanks skipped)
+    regulated_pressure_column: regulated_psig_raw
+    tank_temperature_column: tank_air_temp_C     # MEASURED tank gas temperature
+    time_units: s
+    pressure_units: psig
+    temperature_units: C      # C | K
+    tank_count: 1
+    tank_volume_each_gal: 15.0
+    # How the regulator gauge enters the fit. Tank mass alone only fixes CdA * p_out:
+    #   full  = fit every gauge reading (gauge sets the outlet level AND its trend over the run)
+    #   level = fit only the mean gauge reading; the outlet trend (droop) comes from the tank mass
+    regulator_gauge: full
+    regulator:                # see fluids.regulator for the model; null = fit it from the data
+      setpoint_psig: null           # outlet at reference_inlet_psig, zero flow
+      reference_inlet_psig: 200.0
+      inlet_sensitivity: null       # d(p_out)/d(p_tank) [-]; > 0 = outlet sags as the tank empties
+      droop_psi_per_g_s: 0.0        # outlet drop per g/s; not separable from the above in a single run
+      dropout_dp_psi: 0.0           # min tank-to-outlet drop once the regulator is wide open
+    wall_heat:
+      # Measured gas T makes wall heat identifiable; the chosen model's parameters are fitted to it.
+      # power = C*dT^n (best: fits T to the data resolution) | natural = h(Ra)*area*scale | constant = hA
+      model: power
+      wall_area_m2_each: 0.87  # natural only: inner wall of a 15 gal tank (~12 in dia x 30 in)
+
+# Design-search ranges live in search.yaml  (python run.py --search)

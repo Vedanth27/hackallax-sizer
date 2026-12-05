@@ -46,11 +46,13 @@ class FluidsTrace:
     inlet_total_pressure: np.ndarray # Pa, turbine nozzle inlet (after supply line)
     inlet_total_temperature: np.ndarray  # K
     mass_flow: np.ndarray            # kg/s through the turbine
+    isentropic_enthalpy_drop: np.ndarray  # J/kg, inlet total state -> ambient static (real gas by default)
     ambient_pressure: float          # Pa
-    gamma: float
-    gas_constant: float              # J/kg/K
+    gamma: float                     # ideal-gas reference values (flow equations); use
+    gas_constant: float              # J/kg/K   isentropic_enthalpy_drop for energy
     cp: float                        # J/kg/K
     nozzle_throat_area: float        # m^2, total
+    gas_model: str = "real"
     meta: dict = field(default_factory=dict)
 
     def at(self, t: float) -> dict:
@@ -59,13 +61,11 @@ class FluidsTrace:
             return float(np.interp(t, self.time, arr))
         return dict(p_t0=interp(self.inlet_total_pressure), T_t0=interp(self.inlet_total_temperature),
                     mdot=interp(self.mass_flow), p_tank=interp(self.tank_pressure),
-                    T_tank=interp(self.tank_temperature))
+                    T_tank=interp(self.tank_temperature), dh_is=interp(self.isentropic_enthalpy_drop))
 
     def isentropic_power(self) -> np.ndarray:
         """Ideal power available expanding inlet total state to ambient [W]."""
-        pr = self.ambient_pressure / self.inlet_total_pressure
-        dh = self.cp * self.inlet_total_temperature * (1 - pr ** ((self.gamma - 1) / self.gamma))
-        return self.mass_flow * dh
+        return self.mass_flow * self.isentropic_enthalpy_drop
 
 
 @dataclass
