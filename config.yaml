@@ -1,0 +1,131 @@
+# =============================================================================
+# Hackallax air-turbine sizer — SINGLE source of truth for every input.
+#
+# Units are in the key names (_psi, _mm, _gal, ...). Everything is converted
+# to SI inside the code. Any key here can be swept (see `sweep:` at the bottom)
+# or overridden from the CLI:  python run.py --set turbine.rpm=25000
+# =============================================================================
+
+run:
+  name: baseline
+  duration_s: 30.0            # scored run length
+  output_dir: results
+  make_plots: true
+
+# -----------------------------------------------------------------------------
+# Environment
+# -----------------------------------------------------------------------------
+ambient:
+  pressure_pa: 101325.0       # turbine exhaust pressure
+  temperature_k: 293.15       # tank initial temperature + wall temperature
+
+# -----------------------------------------------------------------------------
+# FLUIDS  (sizer/fluids)  — tank blowdown -> supply line -> turbine nozzles
+# -----------------------------------------------------------------------------
+fluids:
+  gas: air                    # thermoprop IdealGas name
+
+  tanks:
+    count: 3                  # 1, 2 or 3 x 15 gal per the spec (manifolded = one lumped volume)
+    volume_each_gal: 15.0
+    initial_pressure_psig: 225.0   # 225 psi is the tank rating — confirm compressor cut-out
+    # Wall heat transfer into the gas, h*A per tank [W/K]. 0 = adiabatic (conservative).
+    # Natural convection inside a 15 gal steel tank is roughly 5-20 W/K.
+    wall_hA_w_per_k_each: 10.0
+
+  # Hose + 1/4" industrial quick-disconnect + fittings, lumped as ONE
+  # compressible orifice. Give EITHER cv OR effective_diameter_mm (cv wins if both set).
+  supply_line:
+    cv: null                  # valve flow coefficient; effective area [mm^2] ~= 18 * Cv
+    effective_diameter_mm: 5.0
+    discharge_coefficient: 0.80
+
+  # Turbine stator nozzles (converging-diverging). Total throat area =
+  # count * pi/4 * d^2. This is THE key fluids/turbine coupling variable.
+  nozzles:
+    count: 3
+    throat_diameter_mm: 3.0
+    expansion_ratio: 2.0      # exit/throat area; doesn't change choked mdot
+
+  solver:
+    dt_s: 0.25                # FullFlow transient step
+    verbose: false
+
+# -----------------------------------------------------------------------------
+# TURBINE  (sizer/turbine) — RocketTurbines Turbine1D meanline sizing
+# -----------------------------------------------------------------------------
+turbine:
+  # Design-point time in the blowdown used to size the turbine [s].
+  # The run is near-steady (choked supply line), so mid-run is a good default.
+  design_point_time_s: 15.0
+
+  rpm: 30000.0
+  mean_diameter_mm: 100.0     # Euler/mean blade diameter -> sets blade speed u
+  admission_fraction: 0.20    # fraction of circumference with nozzles
+  flow_coefficient: 0.30      # v_axial / u at rotor exit (sets blade height)
+  reaction: 0.0               # 0 = pure impulse
+
+  blades:
+    rotor_count: 40
+    chord_over_pitch_stator: 1.5
+    chord_over_pitch_rotor: 2.5
+    trailing_edge_stator_mm: 0.5
+    trailing_edge_rotor_mm: 0.5
+    radial_clearance_mm: 0.20
+    roughness_ra_um: 3.0      # ~3 um machined; 3D prints are 5-15 um
+    partial_admission_rotor: free   # free | enclosed
+
+  loss_model:
+    rotor_type: impulse_high_M      # impulse_low_M | impulse_high_M | reaction
+    extrapolation: closest
+
+  # Off-design model used across the blowdown and for speeds != design rpm.
+  # Impulse-stage Euler work: w = K * u * (c1*sin(alpha1) - u), with K
+  # calibrated so the design point matches RocketTurbines exactly.
+  offdesign:
+    model: euler_impulse
+
+  rotor_inertia_kg_m2: 2.0e-4       # for spin-up; ~100 mm Al disk
+
+  # Design-search guard rails: designs violating these are flagged infeasible.
+  limits:
+    max_tip_speed_m_s: 300.0
+    min_blade_height_mm: 2.0
+    max_tip_diameter_mm: 150.0
+
+# -----------------------------------------------------------------------------
+# DRIVETRAIN  (sizer/drivetrain) — gearbox + generator + load. OWNED BY TEAMMATE.
+# `model` picks the implementation:
+#   fixed_speed      -> turbine held at design rpm, scores shaft energy (turbine-only work)
+#   pmdc_placeholder -> simple gearbox + brushed DC generator + resistor, with spin-up ODE
+#   some.module:fn   -> any plug-in function with the drivetrain interface
+# Everything under `drivetrain:` is passed through untouched to the chosen model.
+# -----------------------------------------------------------------------------
+drivetrain:
+  model: fixed_speed          # switch to pmdc_placeholder / teammate's module for full-system runs
+  gear_ratio: 12.0                 # turbine rpm / generator rpm
+  gearbox_efficiency: 0.95
+  generator: baldor_2hp             # key into `generators` below
+  load_resistance_ohm: 20.0
+  dt_s: 0.01
+
+  # PLACEHOLDER motor constants — verify against datasheets.
+  # ke_v_per_krpm = back-EMF constant; armature resistance in ohm.
+  generators:
+    pittman_12v:   {ke_v_per_krpm: 3.6,  armature_ohm: 0.80, inertia_kg_m2: 1.0e-5,  max_current_a: 4.5}
+    pittman_24v:   {ke_v_per_krpm: 7.4,  armature_ohm: 2.50, inertia_kg_m2: 1.0e-5,  max_current_a: 2.8}
+    baldor_1hp:    {ke_v_per_krpm: 36.0, armature_ohm: 1.30, inertia_kg_m2: 4.0e-3,  max_current_a: 9.7}
+    baldor_2hp:    {ke_v_per_krpm: 72.0, armature_ohm: 1.20, inertia_kg_m2: 6.0e-3,  max_current_a: 10.0}
+
+# -----------------------------------------------------------------------------
+# SWEEP — full-factorial grid over ANY dotted key above.
+#   list           -> explicit values
+#   {linspace: [start, stop, n]}
+# Run with:  python run.py --sweep
+# Objective: electrical energy over the run (shaft energy if fixed_speed).
+# -----------------------------------------------------------------------------
+sweep:
+  fluids.nozzles.throat_diameter_mm: {linspace: [2.5, 4.0, 4]}
+  turbine.rpm: [20000, 30000, 40000]
+  turbine.mean_diameter_mm: [80, 100, 120]
+  turbine.admission_fraction: [0.15, 0.25]

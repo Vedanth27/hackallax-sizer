@@ -1,0 +1,8 @@
+fullflow==4.0.6
+thermoprop==2.1.2
+PYroMat<3            # 3.x uses Python 3.12-only f-strings; breaks thermoprop on 3.11
+rocketturbines @ git+https://github.com/janstruzinski/RocketTurbines.git
+numpy
+scipy
+matplotlib
+PyYAML

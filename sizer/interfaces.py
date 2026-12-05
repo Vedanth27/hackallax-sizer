@@ -1,0 +1,117 @@
+"""Data contracts passed between the pipeline stages.
+
+    config.yaml
+        |
+        v
+    fluids.run_blowdown(cfg)            -> FluidsTrace
+        |
+        v
+    turbine.design_turbine(cfg, trace)  -> TurbineDesign
+    turbine.build_shaft_model(...)      -> TurbineShaftModel
+        |
+        v
+    drivetrain.evaluate(shaft, cfg)     -> DrivetrainResult     (gearbox + generator + load)
+
+Each stage only depends on the dataclass handed to it plus its own config
+section, so stages can be developed and tested independently. All values SI.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from typing import Callable
+
+import numpy as np
+
+
+@dataclass
+class FluidsTrace:
+    """Time history of the air delivered to the turbine nozzle inlet."""
+    time: np.ndarray                 # s
+    tank_pressure: np.ndarray        # Pa (absolute)
+    tank_temperature: np.ndarray     # K
+    inlet_total_pressure: np.ndarray # Pa, turbine nozzle inlet (after supply line)
+    inlet_total_temperature: np.ndarray  # K
+    mass_flow: np.ndarray            # kg/s through the turbine
+    supply_line_choked: np.ndarray   # bool
+    ambient_pressure: float          # Pa
+    gamma: float
+    gas_constant: float              # J/kg/K
+    cp: float                        # J/kg/K
+    nozzle_throat_area: float        # m^2, total
+    meta: dict = field(default_factory=dict)
+
+    def at(self, t: float) -> dict:
+        """Linearly interpolated state at time t."""
+        def interp(arr):
+            return float(np.interp(t, self.time, arr))
+        return dict(p_t0=interp(self.inlet_total_pressure), T_t0=interp(self.inlet_total_temperature),
+                    mdot=interp(self.mass_flow), p_tank=interp(self.tank_pressure),
+                    T_tank=interp(self.tank_temperature))
+
+    def isentropic_power(self) -> np.ndarray:
+        """Ideal power available expanding inlet total state to ambient [W]."""
+        pr = self.ambient_pressure / self.inlet_total_pressure
+        dh = self.cp * self.inlet_total_temperature * (1 - pr ** ((self.gamma - 1) / self.gamma))
+        return self.mass_flow * dh
+
+
+@dataclass
+class TurbineDesign:
+    """Design-point result of the turbine sizing."""
+    feasible: bool
+    message: str
+    rpm: float
+    shaft_power: float               # W at design point
+    mdot: float                      # kg/s at design point
+    p_t0: float                      # Pa
+    T_t0: float                      # K
+    eta_ts: float                    # total-to-static efficiency
+    eta_tt: float
+    u: float                         # mean blade speed m/s
+    velocity_ratio: float            # u / c0 (c0 = isentropic spouting velocity)
+    v1: float                        # stator exit absolute velocity m/s
+    alpha1: float                    # stator exit angle from axial, rad
+    geometry: dict = field(default_factory=dict)   # D_mean, D_tip, l_rotor, ... (m)
+    losses: dict = field(default_factory=dict)     # loss breakdown (zeta_*)
+    raw: object = None               # RocketTurbines Turbine1D object (for printing/plotting)
+
+
+@dataclass
+class TurbineShaftModel:
+    """What the turbine hands to the drivetrain.
+
+    The drivetrain decides the shaft speed (it sets the load); the turbine
+    answers "how much torque at this time and this speed".
+    """
+    design: TurbineDesign
+    time: np.ndarray                                  # s, blowdown time grid
+    torque: Callable[[float, float], float]           # (t [s], turbine rpm) -> N*m at turbine shaft
+    rotor_inertia: float                              # kg*m^2, turbine rotor only
+    duration: float                                   # s, scored run length
+
+    def power(self, t: float, rpm: float) -> float:
+        return self.torque(t, rpm) * rpm * np.pi / 30.0
+
+
+@dataclass
+class DrivetrainResult:
+    """Returned by every drivetrain model. electrical_* is the score."""
+    time: np.ndarray                 # s
+    turbine_rpm: np.ndarray
+    shaft_power: np.ndarray          # W at turbine shaft
+    electrical_power: np.ndarray     # W into load resistor (V^2/R)
+    energy_j: float                  # integral of electrical_power over the run
+    average_power_w: float           # 30 s average (scored)
+    peak_1s_power_w: float           # best 1 s window average (scored)
+    extra: dict = field(default_factory=dict)  # any model-specific traces (current, voltage, ...)
+
+
+def rolling_peak(time: np.ndarray, power: np.ndarray, window: float = 1.0) -> float:
+    """Best average power over any `window`-second window."""
+    if time[-1] - time[0] <= window:
+        return float(np.trapezoid(power, time) / max(time[-1] - time[0], 1e-12))
+    energy = np.concatenate([[0.0], np.cumsum(0.5 * (power[1:] + power[:-1]) * np.diff(time))])
+    t_end = time + window
+    mask = t_end <= time[-1]
+    e_end = np.interp(t_end[mask], time, energy)
+    return float(np.max((e_end - energy[mask]) / window))
