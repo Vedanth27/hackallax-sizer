@@ -34,17 +34,23 @@ def load(path):
     """Read the YAML file, fill in defaults, and reject unknown sections (typos)."""
     with open(path, encoding="utf-8") as fh:
         raw = yaml.safe_load(fh) or {}
-    unknown = set(raw) - SECTIONS
+    name = os.path.splitext(os.path.basename(path))[0]
+    return normalize(raw, os.path.dirname(os.path.abspath(path)), name, where=path)
+
+
+def normalize(raw, base_dir, name="untitled", where="the input"):
+    """Fill defaults into a raw input dict (from a file or the GUI) and check it."""
+    unknown = set(raw) - SECTIONS - {"_dir"}
     if unknown:
-        raise ValueError(f"unknown section(s) in {path}: {sorted(unknown)}; expected {sorted(SECTIONS)}")
+        raise ValueError(f"unknown section(s) in {where}: {sorted(unknown)}; expected {sorted(SECTIONS)}")
     cfg = copy.deepcopy(DEFAULTS)
     for key, val in raw.items():
         if isinstance(val, dict) and isinstance(cfg.get(key), dict):
             cfg[key].update(val)
         else:
-            cfg[key] = val
-    cfg.setdefault("name", os.path.splitext(os.path.basename(path))[0])
-    cfg["_dir"] = os.path.dirname(os.path.abspath(path))
+            cfg[key] = copy.deepcopy(val)
+    cfg.setdefault("name", name)
+    cfg["_dir"] = base_dir
     if cfg["run"]["objective"] not in OBJECTIVES:
         raise ValueError(f"run.objective must be one of {sorted(OBJECTIVES)}")
     return cfg

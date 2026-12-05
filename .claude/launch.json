@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "sizer-gui",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["generator_sizer/gui.py", "--no-open", "--port", "8765"],
+      "port": 8765
+    }
+  ]
+}

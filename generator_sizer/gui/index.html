@@ -1,0 +1,471 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Turbine and generator sizer</title>
+<style>
+:root {
+  --paper: #ffffff; --rail: #f2f4f7; --ink: #191919; --ink2: #5f6670; --line: #dde1e6;
+  --blue: #257de0; --orange: #f47230; --aqua: #00b894; --violet: #6a4ce2; --muted: #b9bfc8;
+  --red: #c62828; --ok: #2f6f3e;
+  --face: "Bahnschrift", "DIN Alternate", "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font-family: var(--face); color: var(--ink); background: var(--paper); font-size: 14px;
+  line-height: 1.4; font-variant-numeric: tabular-nums; display: grid; grid-template-columns: 320px 1fr; }
+h1, h2, h3, p { margin: 0; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+
+/* ---- input rail ---- */
+#rail { background: var(--rail); border-right: 1px solid var(--line); height: 100vh; overflow-y: auto;
+  padding: 18px 18px 40px; position: sticky; top: 0; }
+#rail h1 { font-size: 19px; font-weight: 700; letter-spacing: 0.01em; }
+#rail .sub { color: var(--ink2); margin: 2px 0 14px; }
+#rail h2 { font-size: 13px; font-weight: 700; margin: 20px 0 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.field { display: grid; grid-template-columns: 1fr 108px; align-items: center; gap: 8px; margin: 5px 0; }
+.field label { color: var(--ink2); }
+.field.wide { grid-template-columns: 1fr; gap: 3px; }
+input[type=number], input[type=text], select { width: 100%; padding: 4px 6px; border: 1px solid #c5cbd3;
+  border-radius: 3px; background: #fff; }
+input[type=number] { text-align: right; }
+input[type=range] { width: 100%; margin: 2px 0 6px; accent-color: var(--blue); }
+.seg { display: flex; gap: 6px; flex-wrap: wrap; margin: 2px 0 6px; }
+.seg button, .actions button { border: 1px solid #c5cbd3; background: #fff; border-radius: 3px; padding: 4px 10px; cursor: pointer; }
+.seg button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
+.actions { display: flex; gap: 8px; margin-top: 8px; }
+.actions button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.actions button:disabled { opacity: 0.55; cursor: default; }
+.checks label { display: inline-flex; align-items: center; gap: 5px; margin-right: 12px; color: var(--ink); }
+#toast { color: var(--ink2); min-height: 20px; margin-top: 8px; }
+
+/* ---- results ---- */
+main { padding: 18px 28px 48px; min-width: 0; }
+#head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+#head h2 { font-size: 22px; font-weight: 700; }
+#state { color: var(--ink2); }
+#note { color: var(--ink2); margin-top: 2px; }
+#error { display: none; margin-top: 12px; padding: 10px 12px; border: 1px solid var(--red); border-left-width: 5px;
+  border-radius: 3px; color: var(--red); background: #fdf3f3; }
+
+#readout { display: grid; grid-template-columns: 1.7fr repeat(5, 1fr); margin-top: 16px;
+  border-top: 2px solid var(--ink); border-bottom: 1px solid var(--line); }
+.read { padding: 12px 16px 12px 0; }
+.read + .read { border-left: 1px solid var(--line); padding-left: 16px; }
+.read .name { color: var(--ink2); }
+.read .val { font-size: 26px; font-weight: 600; line-height: 1.15; margin-top: 2px; white-space: nowrap; }
+.read .val small { font-size: 14px; font-weight: 400; color: var(--ink2); margin-left: 3px; }
+.read.hero .val { font-size: 52px; font-weight: 700; letter-spacing: -0.01em; }
+.read.hero .val small { font-size: 22px; }
+.read .more { color: var(--ink2); margin-top: 3px; }
+.meter { height: 4px; background: #e6e9ed; margin-top: 7px; border-radius: 2px; overflow: hidden; }
+.meter i { display: block; height: 100%; background: var(--ink); }
+.read.over .val, .read.over .more { color: var(--red); }
+.read.over .meter i { background: var(--red); }
+
+#grid { display: grid; grid-template-columns: repeat(12, 1fr); gap: 0 28px; }
+.panel { grid-column: span 6; padding-top: 14px; margin-top: 18px; border-top: 1px solid var(--line); min-width: 0; }
+.panel.w7 { grid-column: span 7; } .panel.w5 { grid-column: span 5; } .panel.w3 { grid-column: span 3; }
+.panel h3 { font-size: 15px; font-weight: 700; }
+.panel .lede { color: var(--ink2); margin: 1px 0 6px; min-height: 20px; }
+.plot { position: relative; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; color: var(--ink2); margin-bottom: 4px; font-size: 13px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { display: inline-block; width: 18px; height: 0; border-top: 2.5px solid; }
+.legend i.dot { width: 9px; height: 9px; border: 0; border-radius: 50%; }
+.legend i.dash { border-top-style: dotted; }
+svg text { font-family: var(--face); }
+svg .tick { font-size: 11.5px; fill: var(--ink2); }
+svg .axt { font-size: 12px; fill: var(--ink2); }
+svg .dl { font-size: 12px; fill: var(--ink); }
+svg .ref { font-size: 11.5px; fill: var(--ink2); }
+.tip { position: absolute; pointer-events: none; background: #fff; border: 1px solid #c5cbd3; border-radius: 3px;
+  padding: 5px 8px; font-size: 12.5px; box-shadow: 0 2px 8px rgba(25, 25, 25, 0.12); display: none; white-space: nowrap; z-index: 3; }
+.tip b { display: block; margin-bottom: 2px; }
+.tip i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; }
+
+.bars { display: grid; grid-template-columns: max-content 1fr max-content; gap: 9px 10px; align-items: center; margin-top: 10px; }
+.bars .bar { height: 16px; background: var(--muted); border-radius: 0 3px 3px 0; min-width: 1px; }
+.bars .bar.first { background: var(--blue); }
+.bars .num { color: var(--ink); }
+.bars .num small { color: var(--ink2); margin-left: 6px; }
+
+#t-cases { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; margin-top: 8px; }
+th, td { text-align: right; padding: 5px 6px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+th { font-weight: 400; color: var(--ink2); }
+th:first-child, td:first-child { text-align: left; padding-left: 0; }
+td button { border: 1px solid #c5cbd3; background: #fff; border-radius: 3px; padding: 2px 9px; cursor: pointer; }
+tr.now td { font-weight: 700; }
+td .bad { color: var(--red); }
+
+@media (max-width: 1150px) { .panel, .panel.w7, .panel.w5 { grid-column: span 12; } .panel.w3 { grid-column: span 6; }
+  #readout { grid-template-columns: repeat(3, 1fr); } .read:nth-child(4) { border-left: 0; padding-left: 0; } }
+@media (max-width: 760px) { body { grid-template-columns: 1fr; } #rail { height: auto; position: static; } }
+</style>
+</head>
+<body>
+<aside id="rail">
+  <h1>Turbine and generator sizer</h1>
+  <p class="sub">Change an input and the results follow.</p>
+  <div class="field wide"><label for="file">Input file</label><select id="file"></select></div>
+  <div class="field wide"><label for="name">Name for saving</label><input id="name" type="text"></div>
+  <div class="actions">
+    <button id="save">Save input file</button>
+    <button id="export" class="primary">Write report</button>
+  </div>
+  <div id="toast" role="status"></div>
+  <div id="form"></div>
+</aside>
+
+<main>
+  <div id="head"><h2 id="title">Loading</h2><span id="state"></span></div>
+  <p id="note"></p>
+  <div id="error" role="alert"></div>
+  <section id="readout"></section>
+  <section id="grid">
+    <div class="panel w7"><h3>Power into the load</h3><p class="lede" id="l-power"></p><div class="plot" id="c-power"></div></div>
+    <div class="panel w5"><h3>Where the turbine's shaft work goes</h3><p class="lede" id="l-split"></p><div class="bars" id="c-split"></div></div>
+    <div class="panel"><h3>The shaft runs where the torque lines cross</h3><p class="lede" id="l-match"></p><div class="plot" id="c-match"></div></div>
+    <div class="panel"><h3 id="h-cases">Each case at its own best gear ratio</h3><p class="lede" id="l-cases"></p><div class="plot" id="c-cases"></div><div id="t-cases"></div></div>
+    <div class="panel w3"><h3>Voltage across the load</h3><p class="lede"></p><div class="plot" id="c-v"></div></div>
+    <div class="panel w3"><h3>Current</h3><p class="lede"></p><div class="plot" id="c-i"></div></div>
+    <div class="panel w3"><h3>Generator torque against speed</h3><p class="lede"></p><div class="plot" id="c-gt"></div></div>
+    <div class="panel w3"><h3>Generator efficiency against speed</h3><p class="lede"></p><div class="plot" id="c-ge"></div></div>
+  </section>
+</main>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const C = { blue: "#257de0", orange: "#f47230", aqua: "#00b894", violet: "#6a4ce2", ink2: "#5f6670" };
+const SERIES = [C.blue, C.orange, C.aqua, C.violet];
+const BLUES = ["#84b9f3", "#519ced", "#257de0", "#1b64be", "#0f4a96", "#0e3d7e"];
+const ramp = n => Array.from({ length: n }, (_, i) => BLUES[Math.round(n > 1 ? i * (BLUES.length - 1) / (n - 1) : 2)]);
+const num = (v, d = 0) => v == null || !isFinite(v) ? "–" :
+  Number(v).toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
+const shortName = k => { const w = (generators[k]?.name || k).split(" "); return w.length > 2 ? [w[0], ...w.slice(-2)].join(" ") : w.join(" "); };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+let cfg = null, generators = {}, last = null, lastSweep = null, runSeq = 0, sweepSeq = 0, runTimer, sweepTimer;
+
+/* ---------- talking to the sizer ---------- */
+async function api(path, body) {
+  const res = await fetch(path, body ? { method: "POST", body: JSON.stringify(body) } : undefined);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+function showError(msg) { const e = $("#error"); e.style.display = msg ? "block" : "none"; e.textContent = msg ? "The sizer could not run this input. " + msg : ""; }
+
+function changed(sweepToo = true) {
+  clearTimeout(runTimer); runTimer = setTimeout(doRun, 120);
+  if (sweepToo) { clearTimeout(sweepTimer); sweepTimer = setTimeout(doSweep, 500); }
+}
+async function doRun() {
+  const seq = ++runSeq; $("#state").textContent = "Updating";
+  try { const r = await api("/api/run", cfg); if (seq !== runSeq) return; last = r; showError(""); render(); }
+  catch (err) { if (seq === runSeq) showError(err.message); }
+  if (seq === runSeq) $("#state").textContent = "";
+}
+async function doSweep() {
+  const seq = ++sweepSeq; $("#l-cases").textContent = "Searching the gear ratio for each case";
+  try { const s = await api("/api/sweep", cfg); if (seq !== sweepSeq) return; lastSweep = s; renderSweep(); }
+  catch (err) { if (seq === sweepSeq) $("#l-cases").textContent = "Could not compare the cases. " + err.message; }
+}
+
+/* ---------- inputs ---------- */
+const UNITS = [["_Nm", "N·m"], ["_rpm", "rpm"], ["_gm2", "g·m²"], ["_mm2", "mm²"], ["_psig", "psig"], ["_ohm", "Ω"], ["_A", "A"], ["_s", "s"]];
+const NAMES = { source: "Curve source", function: "Python function", file: "Curve file", inertia_gm2: "Rotor inertia, g·m²",
+  max_rpm: "Speed limit, rpm", efficiency: "Efficiency", free_rpm_at_start: "Free speed at start, rpm",
+  free_rpm_start: "Free speed at start, rpm", free_rpm_end: "Free speed at end, rpm",
+  stall_torque_start_Nm: "Stall torque at start, N·m", stall_torque_end_Nm: "Stall torque at end, N·m" };
+function labelFor(key) {
+  if (NAMES[key]) return NAMES[key];
+  let unit = ""; let k = key;
+  for (const [suf, u] of UNITS) if (k.endsWith(suf)) { unit = ", " + u; k = k.slice(0, -suf.length); break; }
+  k = k.replace(/_/g, " "); return k[0].toUpperCase() + k.slice(1) + unit;
+}
+const get = path => path.split(".").reduce((o, k) => o[k], cfg);
+function put(path, v) { const ks = path.split("."), leaf = ks.pop(); ks.reduce((o, k) => o[k], cfg)[leaf] = v; }
+const stepFor = v => { const a = Math.abs(v) || 1; return Math.pow(10, Math.floor(Math.log10(a)) - 1); };
+
+function field(path, label, sweepToo = true) {
+  const v = get(path), id = "f-" + path.replace(/\W/g, "-"), isNum = typeof v === "number";
+  const wrap = document.createElement("div"); wrap.className = "field" + (isNum ? "" : " wide");
+  wrap.innerHTML = `<label for="${id}">${esc(label)}</label><input id="${id}" type="${isNum ? "number" : "text"}" ${isNum ? `step="${stepFor(v)}"` : ""}>`;
+  const inp = wrap.lastChild; inp.value = v;
+  inp.addEventListener("input", () => {
+    if (isNum) { const x = parseFloat(inp.value); if (!isFinite(x)) return; put(path, x); } else put(path, inp.value);
+    changed(sweepToo); if (path === "gearbox.ratio" || path === "load.resistance_ohm") syncDesign();
+  });
+  return wrap;
+}
+const heading = text => { const h = document.createElement("h2"); h.textContent = text; return h; };
+const GEAR = [1.5, 80];
+const toSlider = n => Math.round(1000 * Math.log(n / GEAR[0]) / Math.log(GEAR[1] / GEAR[0]));
+const fromSlider = s => +(GEAR[0] * Math.pow(GEAR[1] / GEAR[0], s / 1000)).toPrecision(3);
+
+function buildForm() {
+  const f = $("#form"); f.innerHTML = "";
+  f.append(heading("Design"));
+  const g = document.createElement("div"); g.className = "field";
+  g.innerHTML = `<label for="f-gen">Generator</label><select id="f-gen">${Object.entries(generators).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join("")}</select>`;
+  g.classList.add("wide"); f.append(g);
+  $("#f-gen").value = cfg.generator;
+  $("#f-gen").addEventListener("change", e => { cfg.generator = e.target.value; changed(false); });
+  f.append(field("load.resistance_ohm", "Load resistor, Ω", false));
+  const seg = document.createElement("div"); seg.className = "seg"; seg.id = "seg-r"; f.append(seg);
+  f.append(field("gearbox.ratio", "Gear ratio, turbine : generator", false));
+  const sl = document.createElement("input"); sl.type = "range"; sl.min = 0; sl.max = 1000; sl.id = "gear-slider";
+  sl.setAttribute("aria-label", "Gear ratio");
+  sl.addEventListener("input", () => { put("gearbox.ratio", fromSlider(+sl.value)); $("#f-gearbox-ratio").value = cfg.gearbox.ratio; changed(false); });
+  f.append(sl);
+
+  f.append(heading("Turbine"));
+  for (const k of Object.keys(cfg.turbine)) f.append(field("turbine." + k, labelFor(k)));
+
+  f.append(heading("Gearbox"));
+  f.append(field("gearbox.efficiency", "Efficiency"), field("gearbox.inertia_gm2", "Inertia at generator, g·m²"));
+
+  f.append(heading("Limits"));
+  f.append(field("limits.coupling_torque_Nm", "Coupling torque, N·m"), field("limits.fuse_A", "Fuse, A"),
+    field("limits.voltage_margin", "Voltage allowed, × rated"), field("limits.current_overload", "Current allowed, × rated"));
+
+  f.append(heading("Cases to compare"));
+  const ck = document.createElement("div"); ck.className = "checks";
+  ck.innerHTML = Object.entries(generators).map(([k, v]) => `<label><input type="checkbox" value="${k}" ${cfg.cases.generators.includes(k) ? "checked" : ""}>${esc(v.name.split(" ").slice(-2).join(" "))}</label>`).join("");
+  ck.addEventListener("change", () => { cfg.cases.generators = [...ck.querySelectorAll("input:checked")].map(i => i.value); changed(); });
+  f.append(ck);
+  const rs = document.createElement("div"); rs.className = "field";
+  rs.innerHTML = `<label for="f-rs">Resistors allowed, Ω</label><input id="f-rs" type="text">`; f.append(rs);
+  $("#f-rs").value = cfg.cases.resistances.join(", ");
+  $("#f-rs").addEventListener("input", e => {
+    const list = e.target.value.split(/[,\s]+/).map(parseFloat).filter(x => isFinite(x) && x > 0);
+    if (list.length) { cfg.cases.resistances = list; syncDesign(); changed(); }
+  });
+  const range = (i, label) => {
+    const d = document.createElement("div"); d.className = "field";
+    d.innerHTML = `<label for="f-gr${i}">${label}</label><input id="f-gr${i}" type="number" step="1">`;
+    d.lastChild.value = cfg.cases.gear_range[i];
+    d.lastChild.addEventListener("input", e => { const x = parseFloat(e.target.value); if (x > 0) { cfg.cases.gear_range[i] = x; changed(); } });
+    return d;
+  };
+  f.append(range(0, "Lowest gear ratio"), range(1, "Highest gear ratio"));
+  const ob = document.createElement("div"); ob.className = "field wide";
+  ob.innerHTML = `<label for="f-obj">Rank the cases by</label><select id="f-obj"><option value="energy_30s">Energy over the run</option><option value="peak_1s">Best 1 s power</option></select>`;
+  f.append(ob); $("#f-obj").value = cfg.cases.objective;
+  $("#f-obj").addEventListener("change", e => { cfg.cases.objective = e.target.value; changed(); });
+
+  f.append(heading("Run"));
+  f.append(field("run.duration_s", "Length of the run, s"));
+  syncDesign();
+}
+function syncDesign() {
+  const seg = $("#seg-r"); if (!seg) return;
+  seg.innerHTML = cfg.cases.resistances.map(r => `<button type="button" aria-pressed="${r === cfg.load.resistance_ohm}" data-r="${r}">${r} Ω</button>`).join("");
+  seg.querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    cfg.load.resistance_ohm = +b.dataset.r; $("#f-load-resistance_ohm").value = b.dataset.r; syncDesign(); changed(false);
+  }));
+  $("#gear-slider").value = toSlider(cfg.gearbox.ratio);
+}
+
+/* ---------- charts ---------- */
+function ticks(a, b, n) {
+  const span = b - a, p = Math.pow(10, Math.floor(Math.log10(span / n)));
+  const step = [1, 2, 2.5, 5, 10].map(k => k * p).find(s => span / s <= n) || 10 * p;
+  const out = []; for (let v = Math.ceil(a / step - 1e-9) * step; v <= b + step * 1e-6; v += step) out.push(+v.toPrecision(12));
+  return out;
+}
+function logTicks(a, b) {
+  const out = [];
+  for (let p = Math.floor(Math.log10(a)); p <= Math.ceil(Math.log10(b)); p++)
+    for (const k of [1, 2, 3, 5]) { const v = k * 10 ** p; if (v >= a * 0.999 && v <= b * 1.001) out.push(v); }
+  return out;
+}
+/* One y-axis, starting at zero. o.series: [{name, color, x, y, dotted, quiet}], o.points: [{x, y, color, label}],
+   o.h: [{y, label}] reference lines, o.v: [{x, label}], o.legend: [{name, color, kind}] */
+function chart(host, o) {
+  host.innerHTML = "";
+  if (o.legend) host.insertAdjacentHTML("beforeend", `<div class="legend">${o.legend.map(l =>
+    `<span><i class="${l.kind || ""}" style="${l.kind === "dot" ? "background" : "border-color"}:${l.color}"></i>${esc(l.name)}</span>`).join("")}</div>`);
+  const W = Math.max(host.clientWidth, 240), H = o.height || 240, m = { l: 50, r: 16, t: 14, b: 38 };
+  const xs = o.series.flatMap(s => s.x).filter(v => v != null), ys = o.series.flatMap(s => s.y).filter(v => v != null);
+  const x0 = o.xMin ?? Math.min(...xs), x1 = o.xMax ?? Math.max(...xs);
+  const y1 = o.yMax ?? 1.14 * Math.max(...ys, ...(o.h || []).map(h => h.y), 1e-9);
+  const lx = o.xLog ? Math.log : v => v;
+  const X = v => m.l + (lx(v) - lx(x0)) / (lx(x1) - lx(x0)) * (W - m.l - m.r);
+  const Y = v => H - m.b - v / y1 * (H - m.t - m.b);
+  const fx = o.fx || (v => num(v)), fy = o.fy || (v => num(v, 1));
+  let s = `<svg viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="${esc(o.title || "")}">`;
+  for (const v of ticks(0, y1, 5)) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(v)}" y2="${Y(v)}" stroke="#e6e9ed"/>` +
+    `<text class="tick" x="${m.l - 7}" y="${Y(v) + 4}" text-anchor="end">${num(v, y1 < 3 ? 1 : 0)}</text>`;
+  for (const v of (o.xLog ? logTicks(x0, x1) : ticks(x0, x1, W < 330 ? 4 : 6)))
+    s += `<line x1="${X(v)}" x2="${X(v)}" y1="${m.t}" y2="${H - m.b}" stroke="#eef0f3"/>` +
+      `<text class="tick" x="${X(v)}" y="${H - m.b + 15}" text-anchor="middle">${num(v, v < 10 && v % 1 ? 1 : 0)}</text>`;
+  s += `<line x1="${m.l}" x2="${W - m.r}" y1="${H - m.b}" y2="${H - m.b}" stroke="#aeb4bd"/>`;
+  s += `<text class="axt" x="${(m.l + W - m.r) / 2}" y="${H - 5}" text-anchor="middle">${esc(o.xLabel)}</text>`;
+  s += `<text class="axt" transform="translate(13 ${(m.t + H - m.b) / 2}) rotate(-90)" text-anchor="middle">${esc(o.yLabel)}</text>`;
+  for (const h of o.h || []) s += `<line x1="${m.l}" x2="${W - m.r}" y1="${Y(h.y)}" y2="${Y(h.y)}" stroke="${C.ink2}" stroke-dasharray="5 4"/>` +
+    `<text class="ref" x="${W - m.r - 3}" y="${Y(h.y) - 5}" text-anchor="end">${esc(h.label)}</text>`;
+  for (const v of o.v || []) if (v.x >= x0 && v.x <= x1) s += `<line x1="${X(v.x)}" x2="${X(v.x)}" y1="${m.t}" y2="${H - m.b}" stroke="${C.ink2}" stroke-dasharray="5 4"/>` +
+    `<text class="ref" x="${X(v.x) + (X(v.x) > W * 0.7 ? -5 : 5)}" y="${m.t + 10}" text-anchor="${X(v.x) > W * 0.7 ? "end" : "start"}">${esc(v.label)}</text>`;
+  for (const sr of o.series) {
+    let d = "", pen = false;
+    sr.x.forEach((xv, i) => { const yv = sr.y[i]; if (yv == null || yv > y1) { pen = false; return; } d += `${pen ? "L" : "M"}${X(xv).toFixed(1)} ${Y(yv).toFixed(1)}`; pen = true; });
+    s += `<path d="${d}" fill="none" stroke="${sr.color}" stroke-width="${sr.dotted ? 1.4 : 2.2}" ${sr.dotted ? 'stroke-dasharray="1.5 4"' : ""} stroke-linejoin="round" stroke-linecap="round"/>`;
+  }
+  for (const p of o.points || []) {
+    s += `<circle cx="${X(p.x)}" cy="${Y(p.y)}" r="5" fill="${p.color}" stroke="#fff" stroke-width="1.8"/>`;
+    if (p.label) { const right = X(p.x) > W * 0.62; s += `<text class="dl" x="${X(p.x) + (right ? -9 : 9)}" y="${Y(p.y) - 9}" text-anchor="${right ? "end" : "start"}">${esc(p.label)}</text>`; }
+  }
+  s += `<line class="cross" x1="0" x2="0" y1="${m.t}" y2="${H - m.b}" stroke="${C.ink2}" stroke-width="1" visibility="hidden"/></svg><div class="tip"></div>`;
+  host.insertAdjacentHTML("beforeend", s);
+  const svg = host.querySelector("svg"), tip = host.querySelector(".tip"), cross = svg.querySelector(".cross");
+  const hide = () => { tip.style.display = "none"; cross.setAttribute("visibility", "hidden"); };
+  svg.addEventListener("mouseleave", hide);
+  svg.addEventListener("mousemove", ev => {
+    const box = svg.getBoundingClientRect(), px = (ev.clientX - box.left) * W / box.width;
+    if (px < m.l || px > W - m.r) return hide();
+    const t = (px - m.l) / (W - m.l - m.r), xv = o.xLog ? Math.exp(lx(x0) + t * (lx(x1) - lx(x0))) : x0 + t * (x1 - x0);
+    const rows = [];
+    for (const sr of o.series) {
+      if (sr.quiet) continue;
+      let best = -1, gap = Infinity;
+      sr.x.forEach((v, i) => { const g = Math.abs(lx(v) - lx(xv)); if (g < gap && sr.y[i] != null) { gap = g; best = i; } });
+      if (best < 0 || xv < Math.min(...sr.x) || xv > Math.max(...sr.x)) continue;
+      rows.push(`<div><i style="background:${sr.color}"></i>${sr.name ? esc(sr.name) + ": " : ""}${fy(sr.y[best])}</div>`);
+    }
+    if (!rows.length) return hide();
+    cross.setAttribute("x1", px); cross.setAttribute("x2", px); cross.setAttribute("visibility", "visible");
+    tip.innerHTML = `<b>${fx(xv)}</b>${rows.join("")}`; tip.style.display = "block";
+    const left = px * box.width / W + svg.offsetLeft;
+    tip.style.left = (left + 14 + tip.offsetWidth > host.clientWidth ? left - 14 - tip.offsetWidth : left + 14) + "px";
+    tip.style.top = (svg.offsetTop + m.t) + "px";
+  });
+}
+
+/* ---------- results ---------- */
+function readout(name, value, unit, more, frac, over) {
+  return `<div class="read${over ? " over" : ""}"><div class="name">${name}</div><div class="val">${value}<small>${unit}</small></div>` +
+    (frac == null ? "" : `<div class="meter"><i style="width:${Math.min(100, 100 * frac)}%"></i></div>`) +
+    `<div class="more">${over ? "✕ Over the limit. " : ""}${more}</div></div>`;
+}
+function render() {
+  const r = last; if (!r) return;
+  const R = r.result, L = r.limits, D = r.design;
+  $("#title").textContent = `${D.generator} into ${num(D.resistance_ohm, D.resistance_ohm % 1 ? 1 : 0)} Ω through ${num(D.gear_ratio, 2)}:1`;
+  $("#note").textContent = r.note;
+  const lost = R.energy_no_inertia_J - R.energy_J;
+  $("#readout").innerHTML =
+    `<div class="read hero"><div class="name">Energy into the load over the run</div><div class="val">${num(R.energy_J / 1e3, 2)}<small>kJ</small></div>` +
+    `<div class="more">${num(R.energy_no_inertia_J / 1e3, 2)} kJ from the curves alone; spin-up costs ${num(lost / 1e3, 2)} kJ</div></div>` +
+    readout("Best 1 s power", num(R.peak_1s_W), "W", `${num(R.ke_left_J)} J left in the rotor`, null, false) +
+    readout("Peak voltage", num(R.v_peak), "V", `rated ${num(L.v)} V`, R.v_peak / L.v, R.v_peak > L.v) +
+    readout("Peak current", num(R.i_peak, 1), "A", `limit ${num(L.i, 1)} A`, R.i_peak / L.i, R.i_peak > L.i) +
+    readout("Coupling torque", num(R.torque_peak, 1), "N·m", `limit ${num(L.torque)} N·m`, R.torque_peak / L.torque, R.torque_peak > L.torque) +
+    readout("If the load goes open", num(R.open_load_V), "V", `rated ${num(L.v)} V`, R.open_load_V / L.v, R.open_load_V > L.v);
+
+  const S = r.series, kp = S.P.indexOf(Math.max(...S.P));
+  $("#l-power").textContent = `Peaks at ${num(S.P[kp])} W after ${num(S.t[kp], 1)} s, once the rotor has spun up.`;
+  chart($("#c-power"), { title: "Load power against time", height: 270, xLabel: "time, s", yLabel: "load power, W",
+    series: [{ name: "Load power", color: C.blue, x: S.t, y: S.P }], xMin: 0,
+    points: [{ x: S.t[kp], y: S.P[kp], color: C.blue, label: `${num(S.P[kp])} W` }],
+    fx: v => num(v, 1) + " s", fy: v => num(v) + " W" });
+
+  const total = Object.values(r.split).reduce((a, b) => a + b, 0), top = Math.max(...Object.values(r.split));
+  $("#l-split").textContent = `${num(total / 1e3, 2)} kJ leaves the turbine shaft; ${num(100 * r.split["Load (scored)"] / total)} % reaches the load.`;
+  $("#c-split").innerHTML = Object.entries(r.split).map(([k, v], i) =>
+    `<div>${esc(k)}</div><div><div class="bar${i ? "" : " first"}" style="width:${100 * v / top}%"></div></div>` +
+    `<div class="num">${num(v / 1e3, 2)} kJ<small>${num(100 * v / total)} %</small></div>`).join("");
+
+  const tc = r.turbine_curves, cols = ramp(tc.length), stall = Math.max(...tc.map(c => c.torque[0]));
+  $("#l-match").textContent = "Turbine uses " + tc.map(c => `${num(c.op.pct_peak)} %`).join(", ") +
+    ` of its peak power at ${tc.map(c => c.t).join(", ")} s.`;
+  chart($("#c-match"), { title: "Turbine and generator torque against turbine speed", height: 290, yMax: 1.12 * stall,
+    xLabel: "turbine speed, rpm", yLabel: "torque at turbine shaft, N·m", xMin: 0,
+    series: [...tc.map((c, i) => ({ name: `Turbine at ${c.t} s`, color: cols[i], x: c.rpm, y: c.torque })),
+      { name: "Generator", color: C.orange, x: r.generator_line.rpm, y: r.generator_line.torque }],
+    points: tc.map((c, i) => ({ x: c.op.rpm, y: c.op.torque, color: cols[i] })),
+    legend: [...tc.map((c, i) => ({ name: `turbine at ${c.t} s`, color: cols[i] })),
+      { name: "generator through the gearbox", color: C.orange }, { name: "running point", color: C.ink2, kind: "dot" }],
+    fx: v => num(v) + " rpm", fy: v => num(v, 2) + " N·m" });
+
+  const small = (id, y, unit, limit, name, d) => chart($(id), { title: name, height: 200, xLabel: "time, s", yLabel: unit, xMin: 0,
+    series: [{ name: "", color: C.blue, x: S.t, y }], h: limit && limit <= 2.5 * Math.max(...y) ? [{ y: limit, label: `limit ${num(limit, d)}` }] : [],
+    fx: v => num(v, 1) + " s", fy: v => num(v, d) + " " + unit.split(", ").pop() });
+  small("#c-v", S.V, "load voltage, V", L.v, "Load voltage against time", 0);
+  small("#c-i", S.I, "current, A", L.i, "Current against time", 1);
+  const G = r.generator_curves, runs = [{ x: R.rpm_gen_peak, label: `runs up to ${num(R.rpm_gen_peak)} rpm` }];
+  chart($("#c-gt"), { title: "Generator torque against speed", height: 200, xLabel: "generator speed, rpm", yLabel: "torque, N·m", xMin: 0,
+    series: [{ name: "", color: C.blue, x: G.rpm, y: G.torque }], v: runs, fx: v => num(v) + " rpm", fy: v => num(v, 2) + " N·m" });
+  chart($("#c-ge"), { title: "Generator efficiency against speed", height: 200, xLabel: "generator speed, rpm", yLabel: "efficiency, %", xMin: 0, yMax: 100,
+    series: [{ name: "", color: C.blue, x: G.rpm, y: G.efficiency }], v: runs, fx: v => num(v) + " rpm", fy: v => num(v) + " %" });
+  renderSweep();
+}
+function renderSweep() {
+  const s = lastSweep; if (!s || !cfg) return;
+  const byEnergy = s.objective === "energy_30s", what = byEnergy ? "30 s energy" : "best 1 s power";
+  $("#l-cases").textContent = s.lines.length > 4 ? `Showing the best four of ${s.lines.length} cases; all are in the table.` :
+    "Dotted where a rating or the torque limit is broken.";
+  const lines = s.lines.slice(0, 4), series = [], points = [];
+  lines.forEach((c, i) => {
+    series.push({ name: c.label, color: SERIES[i], x: c.x, y: c.score.map((v, j) => c.feasible[j] ? v : null) });
+    if (c.feasible.includes(false)) series.push({ quiet: true, dotted: true, color: SERIES[i], x: c.x, y: c.score.map((v, j) => c.feasible[j] ? null : v) });
+    let k = -1; c.score.forEach((v, j) => { if (c.feasible[j] && (k < 0 || v > c.score[k])) k = j; });
+    if (k >= 0) points.push({ x: c.x[k], y: c.score[k], color: SERIES[i] });
+  });
+  chart($("#c-cases"), { title: `${what} against gear ratio for each case`, height: 290, xLog: true,
+    xLabel: "gear ratio, turbine rpm / generator rpm", yLabel: `${what}, ${s.unit}`, series, points,
+    yMax: 1.14 * Math.max(...lines.flatMap(c => c.score)),
+    v: [{ x: cfg.gearbox.ratio, label: `now ${num(cfg.gearbox.ratio, 2)}:1` }],
+    legend: lines.map((c, i) => ({ name: c.label, color: SERIES[i] })),
+    fx: v => num(v, 2) + ":1", fy: v => num(v, byEnergy ? 2 : 0) + " " + s.unit });
+  const same = r => r.generator === cfg.generator && r["load.resistance_ohm"] === cfg.load.resistance_ohm &&
+    Math.abs(r.gear_ratio - cfg.gearbox.ratio) < 0.006;
+  $("#t-cases").innerHTML = `<table><thead><tr><th>Case</th><th>Best gear ratio</th><th>30 s energy</th><th>Best 1 s power</th><th>Limits</th><th></th></tr></thead><tbody>` +
+    s.rows.map((r, i) => `<tr class="${same(r) ? "now" : ""}"><td>${esc(shortName(r.generator))}, ${r["load.resistance_ohm"]} Ω</td>` +
+      `<td>${num(r.gear_ratio, 2)}:1</td><td>${num(r.energy_30s_J / 1e3, 2)} kJ</td><td>${num(r.peak_1s_W)} W</td>` +
+      `<td>${r.limits_ok ? "✓ within" : `<span class="bad">✕ ${esc(r.violated.join(", "))}</span>`}</td>` +
+      `<td>${same(r) ? "in use" : `<button type="button" data-i="${i}">Use this</button>`}</td></tr>`).join("") + `</tbody></table>`;
+  $("#t-cases").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    const r = s.rows[+b.dataset.i];
+    cfg.generator = r.generator; cfg.load.resistance_ohm = r["load.resistance_ohm"]; cfg.gearbox.ratio = +r.gear_ratio.toFixed(2);
+    buildForm(); changed(false);
+  }));
+}
+
+/* ---------- files ---------- */
+async function loadFile(name) {
+  try { cfg = await api("/api/load?file=" + encodeURIComponent(name)); }
+  catch (err) { return showError(err.message); }
+  $("#name").value = cfg.name; buildForm(); changed();
+}
+const toast = t => { $("#toast").textContent = t; };
+async function refreshFiles(pick) {
+  const info = await api("/api/inputs"); generators = info.generators;
+  $("#file").innerHTML = info.files.map(f => `<option>${esc(f)}</option>`).join("");
+  if (pick && info.files.includes(pick)) $("#file").value = pick;
+  return info.files;
+}
+$("#file").addEventListener("change", e => loadFile(e.target.value));
+$("#name").addEventListener("input", e => { if (cfg) cfg.name = e.target.value; });
+$("#save").addEventListener("click", async () => {
+  try { const r = await api("/api/save", cfg); await refreshFiles(r.file); toast(`Saved inputs/${r.file}`); }
+  catch (err) { toast("Could not save. " + err.message); }
+});
+$("#export").addEventListener("click", async e => {
+  e.target.disabled = true; toast("Writing the report, about 10 s");
+  try { const r = await api("/api/export", cfg); toast(`Report written to ${r.folder}`); }
+  catch (err) { toast("Could not write the report. " + err.message); }
+  e.target.disabled = false;
+});
+let resizeTimer; window.addEventListener("resize", () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(render, 150); });
+(async () => {
+  const files = await refreshFiles("dummy_turbine.yaml");
+  await loadFile(files.includes("dummy_turbine.yaml") ? "dummy_turbine.yaml" : files[0]);
+})();
+</script>
+</body>
+</html>

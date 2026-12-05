@@ -32,7 +32,7 @@ def _build(cfg):
     return turbine, note, C.build_generator(cfg), C.build_drivetrain(cfg), C.build_limits(cfg)
 
 
-def optimize(cfg, grid=20, refine=2, map_points=30):
+def optimize(cfg, grid=20, refine=2, map_points=30, dt=0.01):
     """Sweep the parameters in cfg["optimize"] and return (best cfg, report dict).
 
     optimize.search  continuous ranges [low, high] for load.resistance_ohm and/or gearbox.ratio
@@ -47,7 +47,7 @@ def optimize(cfg, grid=20, refine=2, map_points=30):
     bad = set(search) - set(SEARCHABLE)
     if bad:
         raise ValueError(f"optimize.search only takes {SEARCHABLE}; put {sorted(bad)} under optimize.try")
-    sim_kw = dict(dt=0.01, duration=cfg["run"]["duration_s"])
+    sim_kw = dict(dt=dt, duration=cfg["run"]["duration_s"])
 
     def ranges(c):
         return [tuple(search.get(k, [C.get(c, k)] * 2)) for k in SEARCHABLE]
@@ -60,6 +60,25 @@ def optimize(cfg, grid=20, refine=2, map_points=30):
             C.put(c, k, v)
         turbine, _, gen, dtr, limits = _build(c)
         r_range, n_range = ranges(c)
+        line = None
+        if len(search) == 1:
+            # One knob searched: scan the whole range first. The feasible part can be in
+            # separate pieces (a rating broken in the middle), so the scan picks the piece
+            # and the fine search then works between the scan points either side of the best.
+            key = next(iter(search))
+            x = np.geomspace(*search[key], 80)
+            res = simulate(turbine, gen, x if key == SEARCHABLE[0] else r_range[0],
+                           x if key == SEARCHABLE[1] else n_range[0], dtr, **sim_kw)
+            ok = _feasible(res, gen, turbine, limits)
+            val = getattr(res, field)
+            line = {"label": _combo_label(keys, combo), "x": x, "score": val, "energy": res.energy,
+                    "peak_1s": res.peak_1s, "feasible": ok}
+            k = int(np.argmax(np.where(ok, val, -np.inf) if ok.any() else val))
+            near = (float(x[max(k - 1, 0)]), float(x[min(k + 1, x.size - 1)]))
+            if key == SEARCHABLE[0]:
+                r_range = near
+            else:
+                n_range = near
         r, n = _search(turbine, gen, dtr, limits, r_range, n_range, grid, refine, sim_kw, field)
         d, _ = evaluate(turbine, gen, r, n, dtr, limits, **sim_kw)
         C.put(c, "load.resistance_ohm", r)
@@ -70,14 +89,8 @@ def optimize(cfg, grid=20, refine=2, map_points=30):
         rank = (d.feasible, d.energy if field == "energy" else d.peak_1s)
         if best is None or rank > best[0]:
             best = (rank, c)
-        if len(search) == 1:  # one knob searched: keep the whole curve of every case, for the plot
-            key = next(iter(search))
-            x = np.geomspace(*search[key], 80)
-            res = simulate(turbine, gen, x if key == SEARCHABLE[0] else r,
-                           x if key == SEARCHABLE[1] else n, dtr, **sim_kw)
-            lines.append({"label": _combo_label(keys, combo), "x": x, "score": getattr(res, field),
-                          "energy": res.energy, "peak_1s": res.peak_1s,
-                          "feasible": _feasible(res, gen, turbine, limits), "rank": rank})
+        if line:
+            lines.append({**line, "rank": rank})
     best_cfg = best[1]
     lines.sort(key=lambda c: c["rank"], reverse=True)
 
