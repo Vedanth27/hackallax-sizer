@@ -9,6 +9,7 @@
 run:
   name: baseline
   duration_s: 30.0            # scored run length
+  sample_rate_hz: 10          # RULE: every time series between components is on this grid
   output_dir: results
   make_plots: true
 
@@ -17,28 +18,40 @@ run:
 # -----------------------------------------------------------------------------
 ambient:
   pressure_pa: 101325.0       # turbine exhaust pressure
-  temperature_k: 293.15       # tank initial temperature + wall temperature
+  temperature_k: 294       # tank initial temperature + wall temperature
 
 # -----------------------------------------------------------------------------
 # FLUIDS  (sizer/fluids)  — tank blowdown -> supply line -> turbine nozzles
 # -----------------------------------------------------------------------------
 fluids:
-  gas: air                    # thermoprop IdealGas name
+  gas: air
+  gas_model: perfect          # perfect (constant cp, valid to ~100 K) | thermoprop (only >= 200 K)
 
   tanks:
-    count: 3                  # 1, 2 or 3 x 15 gal per the spec (manifolded = one lumped volume)
+    count: 1                  # 1, 2 or 3 x 15 gal per the spec (manifolded = one lumped volume)
     volume_each_gal: 15.0
     initial_pressure_psig: 225.0   # 225 psi is the tank rating — confirm compressor cut-out
     # Wall heat transfer into the gas, h*A per tank [W/K]. 0 = adiabatic (conservative).
     # Natural convection inside a 15 gal steel tank is roughly 5-20 W/K.
-    wall_hA_w_per_k_each: 10.0
+    wall_hA_w_per_k_each: 0
 
-  # Hose + 1/4" industrial quick-disconnect + fittings, lumped as ONE
-  # compressible orifice. Give EITHER cv OR effective_diameter_mm (cv wins if both set).
+  # Tank -> turbine plumbing (hose, 1/4" industrial QD, fittings).
   supply_line:
-    cv: null                  # valve flow coefficient; effective area [mm^2] ~= 18 * Cv
-    effective_diameter_mm: 5.0
-    discharge_coefficient: 0.80
+    model: cda                # cda  = single combined CdA (fit it from test data: python fit_cda.py)
+                              # hose = 0-D compressible friction model from the hose list below
+
+    cda:                      # first non-null wins: cda_mm2, then cv, then diameter * Cd
+      cda_mm2: null           # <- paste the fit_cda.py result here
+      cv: null                # effective area [mm^2] ~= 18 * Cv
+      effective_diameter_mm: 6.35
+      discharge_coefficient: 0.80
+
+    hose:
+      segments:               # in flow order; each a straight run of hose/pipe
+        - {name: shop hose, length_m: 7.6, id_mm: 6.35, roughness_um: 5.0}
+      fittings:               # minor losses: give `k` (referred to id_mm) OR `cv`
+        - {name: QD coupler + plug, cv: 1.0, id_mm: 6.35}
+        - {name: tank valve + elbows, k: 2.0, id_mm: 6.35}
 
   # Turbine stator nozzles (converging-diverging). Total throat area =
   # count * pi/4 * d^2. This is THE key fluids/turbine coupling variable.
@@ -48,8 +61,7 @@ fluids:
     expansion_ratio: 2.0      # exit/throat area; doesn't change choked mdot
 
   solver:
-    dt_s: 0.25                # FullFlow transient step
-    verbose: false
+    verbose: false            # FullFlow step = 1 / run.sample_rate_hz
 
 # -----------------------------------------------------------------------------
 # TURBINE  (sizer/turbine) — RocketTurbines Turbine1D meanline sizing
@@ -59,7 +71,7 @@ turbine:
   # The run is near-steady (choked supply line), so mid-run is a good default.
   design_point_time_s: 15.0
 
-  rpm: 30000.0
+  rpm: 20000.0
   mean_diameter_mm: 100.0     # Euler/mean blade diameter -> sets blade speed u
   admission_fraction: 0.20    # fraction of circumference with nozzles
   flow_coefficient: 0.30      # v_axial / u at rotor exit (sets blade height)
@@ -107,7 +119,6 @@ drivetrain:
   gearbox_efficiency: 0.95
   generator: baldor_2hp             # key into `generators` below
   load_resistance_ohm: 20.0
-  dt_s: 0.01
 
   # PLACEHOLDER motor constants — verify against datasheets.
   # ke_v_per_krpm = back-EMF constant; armature resistance in ohm.
@@ -123,6 +134,26 @@ drivetrain:
 #   {linspace: [start, stop, n]}
 # Run with:  python run.py --sweep
 # Objective: electrical energy over the run (shaft energy if fixed_speed).
+# -----------------------------------------------------------------------------
+test_data:
+  # Tank blowdown through the supply line to atmosphere (no turbine).
+  # Used by fit_cda.py to fit the combined CdA and check the hose model.
+  blowdown:
+    csv: data/tank_blowdown.csv
+    time_column: time_s
+    pressure_column: pressure_psig
+    time_units: s             # s | ms
+    pressure_units: psig      # psig | psia | bar_g | bar_a | kpa_g | kpa_a | pa_g | pa_a
+    tank_count: 1             # tanks blown down in the test
+    tank_volume_each_gal: 15.0
+    initial_temperature_k: 294.0
+    final_temperature_k_estimate: null   # hand-on-tank estimate = WALL temp, not gas temp
+    fit_window:
+      start_s: null           # null = auto: first sample after pressure starts falling
+      end_s: null
+      min_pressure_psig: 3.0  # ignore the tail where the gauge is unreliable
+    fit_heat_transfer: true   # also fit wall h*A (else use fluids.tanks.wall_hA_w_per_k_each)
+
 # -----------------------------------------------------------------------------
 sweep:
   fluids.nozzles.throat_diameter_mm: {linspace: [2.5, 4.0, 4]}
