@@ -1,0 +1,31 @@
+# Rule change: one load resistor only, 1 ohm or 10 ohm.
+# Four cases (2 motors x 2 resistors); the gear ratio is the only thing searched.
+#   python size.py inputs/four_cases.yaml
+
+name: four_cases
+
+turbine:
+  source: placeholder
+  efficiency: 0.25            # ASSUMED
+  free_rpm_at_start: 17050    # ASSUMED
+  inertia_gm2: 3.0            # ASSUMED
+
+gearbox:
+  ratio: 5.6                  # starting value; replaced by the optimizer
+  efficiency: 0.92
+
+generator: 1hp
+load:
+  resistance_ohm: 10
+
+limits:
+  coupling_torque_Nm: 12
+  fuse_A: 10
+
+optimize:
+  objective: energy_30s
+  search:
+    gearbox.ratio: [2, 60]
+  try:
+    generator: [1hp, 2hp]
+    load.resistance_ohm: [1, 10]

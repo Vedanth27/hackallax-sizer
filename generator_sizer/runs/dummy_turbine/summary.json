@@ -1,0 +1,152 @@
+{
+ "name": "dummy_turbine",
+ "objective": "energy_30s",
+ "design": {
+  "generator": "Baldor CDP3450 1 hp",
+  "resistance_ohm": 10.0,
+  "gear_ratio": 4.975684522615464,
+  "chosen_by": "optimizer"
+ },
+ "result": {
+  "energy_30s_J": 4678.933800572463,
+  "peak_1s_W": 208.40688813361317,
+  "energy_30s_no_inertia_J": 5641.228595608317,
+  "peak_voltage_V": 45.659352576009404,
+  "peak_current_A": 4.56593525760094,
+  "peak_coupling_torque_Nm": 1.6726216073515165,
+  "peak_generator_rpm": 1489.4857375522463,
+  "peak_turbine_rpm": 7411.211130995191,
+  "kinetic_energy_left_J": 553.5341319041887,
+  "turbine_shaft_work_J": 7104.50267915633
+ },
+ "limits": {
+  "ok": true,
+  "violated": []
+ },
+ "energy_split_J": {
+  "Load (scored)": 4678.933800572463,
+  "Left in rotor": 553.5341319041887,
+  "Gearbox": 568.3602143325086,
+  "Generator friction": 873.1633102148016,
+  "Brushes": 230.64114478425057,
+  "Winding": 198.85468652432976
+ },
+ "operating_points": [
+  {
+   "t_s": 0,
+   "turbine_rpm": 8735.005855409103,
+   "generator_rpm": 1755.5385225302737,
+   "turbine_power_W": 388.1044616629722,
+   "pct_of_turbine_peak_power": 99.93931602334881,
+   "load_W": 293.305964345242,
+   "generator_efficiency_pct": 82.14562374366605
+  },
+  {
+   "t_s": 10,
+   "turbine_rpm": 7625.799415687333,
+   "generator_rpm": 1532.6131271037334,
+   "turbine_power_W": 299.3185583094292,
+   "pct_of_turbine_peak_power": 99.68837463415575,
+   "load_W": 221.2474372708255,
+   "generator_efficiency_pct": 80.34461552196281
+  },
+  {
+   "t_s": 20,
+   "turbine_rpm": 6389.216649975408,
+   "generator_rpm": 1284.0879724056383,
+   "turbine_power_W": 213.88386018096588,
+   "pct_of_turbine_peak_power": 97.36145230534802,
+   "load_W": 152.86884440687285,
+   "generator_efficiency_pct": 77.68785697910367
+  },
+  {
+   "t_s": 30,
+   "turbine_rpm": 4951.091425039968,
+   "generator_rpm": 995.0573438762617,
+   "turbine_power_W": 132.4887429682405,
+   "pct_of_turbine_peak_power": 90.36314034986398,
+   "load_W": 89.19839464609757,
+   "generator_efficiency_pct": 73.1796336934663
+  }
+ ],
+ "curve_match_rule": {
+  "t_s": 10.0,
+  "gear_ratio": 5.426850442891692,
+  "resistance_ohm": 9.31633860416504
+ },
+ "open_load_fault": {
+  "peak_voltage_V": 90.22947185336986,
+  "rated_voltage_V": 90.0,
+  "exceeds_voltage_rating": true,
+  "peak_turbine_rpm": 13482.083681218619,
+  "exceeds_turbine_max_rpm": false
+ },
+ "robustness_turbine_torque": {
+  "0.8": {
+   "energy_30s_J": 3420.662508983849,
+   "peak_1s_W": 153.91867649803726,
+   "limits_ok": true
+  },
+  "1.2": {
+   "energy_30s_J": 5886.905789589018,
+   "peak_1s_W": 260.0840394802474,
+   "limits_ok": true
+  }
+ },
+ "optimizer": {
+  "objective": "energy_30s",
+  "search": {
+   "gearbox.ratio": [
+    2,
+    60
+   ]
+  },
+  "tried": [
+   {
+    "generator": "1hp",
+    "load.resistance_ohm": 1,
+    "resistance_ohm": 1.0,
+    "gear_ratio": 24.515182504465653,
+    "energy_30s_J": 2146.774314159057,
+    "peak_1s_W": 93.93062664614911,
+    "limits_ok": true,
+    "violated": []
+   },
+   {
+    "generator": "1hp",
+    "load.resistance_ohm": 10,
+    "resistance_ohm": 10.0,
+    "gear_ratio": 4.975684522615464,
+    "energy_30s_J": 4677.792886510257,
+    "peak_1s_W": 208.35399007320325,
+    "limits_ok": true,
+    "violated": []
+   },
+   {
+    "generator": "2hp",
+    "load.resistance_ohm": 1,
+    "resistance_ohm": 1.0,
+    "gear_ratio": 47.43215864084688,
+    "energy_30s_J": 2290.693575885358,
+    "peak_1s_W": 99.83180154057936,
+    "limits_ok": true,
+    "violated": []
+   },
+   {
+    "generator": "2hp",
+    "load.resistance_ohm": 10,
+    "resistance_ohm": 10.0,
+    "gear_ratio": 10.646520619468715,
+    "energy_30s_J": 4671.284957826466,
+    "peak_1s_W": 208.40130584038297,
+    "limits_ok": true,
+    "violated": []
+   }
+  ]
+ },
+ "assumptions": [
+  "Turbine curves are DUMMY values (turbine_dummy.py), not a real design",
+  "gearbox efficiency 0.92",
+  "Baldor CDP3450 1 hp: brush drop 2 V and constant friction torque"
+ ]
+}

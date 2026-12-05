@@ -1,0 +1,38 @@
+# Sizer input: evaluate one design.   python size.py inputs/baseline.yaml
+# Anything left out takes the default shown here.
+
+name: baseline
+
+run:
+  duration_s: 30
+  objective: energy_30s            # energy_30s or peak_1s (only matters to the optimizer)
+  curve_times_s: [0, 10, 20, 30]   # instants at which the curves are drawn
+  robustness_torque_scales: [0.8, 1.2]
+
+turbine:
+  # Where the turbine's torque-speed curves come from. One of:
+  #   placeholder  old air model + an assumed efficiency (until the turbine analyzer exists)
+  #   linear       stall torque and free speed given here (scalars, or lists against t_s)
+  #   csv          file with columns t_s, rpm, torque_Nm on a full grid
+  #   python       function: "module:func" that takes this section and returns a Turbine
+  source: placeholder
+  efficiency: 0.25            # ASSUMED peak shaft power / isentropic air power
+  free_rpm_at_start: 17050    # ASSUMED
+  inertia_gm2: 3.0            # ASSUMED rotor inertia, g m^2
+  # max_rpm: 30000            # burst / bearing limit, if known
+
+gearbox:
+  ratio: 5.62                 # turbine rpm / generator rpm
+  efficiency: 0.92            # ASSUMED
+  inertia_gm2: 0.0            # referred to the generator shaft
+
+generator: 1hp                # 1hp, 2hp, pittman12, pittman24
+
+load:
+  resistance_ohm: 9.2
+
+limits:
+  coupling_torque_Nm: 12      # at the generator input, including start-up
+  fuse_A: 10
+  voltage_margin: 1.0         # allowed peak back-EMF / rated voltage
+  current_overload: 1.0       # allowed peak current / continuous rating

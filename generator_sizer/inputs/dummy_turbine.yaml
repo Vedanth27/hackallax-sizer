@@ -1,0 +1,35 @@
+# The sizer end to end on DUMMY turbine characteristics.   python size.py inputs/dummy_turbine.yaml
+# When the turbine analyzer works, change `function:` to point at it; nothing else changes.
+
+name: dummy_turbine
+
+turbine:
+  source: python
+  function: "turbine_dummy:build"   # module:function, returns the turbine's torque(t, speed)
+  # Everything below is passed to that function as-is. DUMMY values:
+  stall_torque_start_Nm: 0.87
+  stall_torque_end_Nm: 0.39
+  free_rpm_start: 17050
+  free_rpm_end: 14360
+  inertia_gm2: 3.0
+  max_rpm: 30000
+
+gearbox:
+  ratio: 5.1                  # starting value; replaced by the optimizer
+  efficiency: 0.92            # ASSUMED
+
+generator: 1hp
+load:
+  resistance_ohm: 10
+
+limits:
+  coupling_torque_Nm: 12
+  fuse_A: 10
+
+optimize:
+  objective: energy_30s       # or peak_1s
+  search:
+    gearbox.ratio: [2, 60]
+  try:                        # rule: one resistor, 1 ohm or 10 ohm
+    generator: [1hp, 2hp]
+    load.resistance_ohm: [1, 10]

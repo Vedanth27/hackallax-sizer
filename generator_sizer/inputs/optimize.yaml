@@ -1,0 +1,31 @@
+# Sizer input: sweep within bounds, then evaluate the best.   python size.py inputs/optimize.yaml
+# Same sections as baseline.yaml, plus `optimize`.
+
+name: optimize
+
+turbine:
+  source: placeholder
+  efficiency: 0.25            # ASSUMED
+  free_rpm_at_start: 17050    # ASSUMED
+  inertia_gm2: 3.0            # ASSUMED
+
+gearbox:
+  ratio: 5.62                 # starting value; replaced by the optimizer
+  efficiency: 0.92
+
+generator: 1hp
+load:
+  resistance_ohm: 9.2         # starting value; replaced by the optimizer
+
+limits:
+  coupling_torque_Nm: 12
+  fuse_A: 10
+
+optimize:
+  objective: energy_30s       # energy_30s or peak_1s
+  search:                     # continuous knobs: [low, high]. Leave one out to hold it fixed.
+    gearbox.ratio: [3, 15]
+    load.resistance_ohm: [3, 30]
+  try:                        # any other parameter: every listed value is tried
+    generator: [1hp, 2hp]
+    # turbine.inertia_gm2: [1, 3]

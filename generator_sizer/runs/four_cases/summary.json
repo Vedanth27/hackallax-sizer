@@ -1,0 +1,152 @@
+{
+ "name": "four_cases",
+ "objective": "energy_30s",
+ "design": {
+  "generator": "Baldor CDP3450 1 hp",
+  "resistance_ohm": 10.0,
+  "gear_ratio": 5.085439184151837,
+  "chosen_by": "optimizer"
+ },
+ "result": {
+  "energy_30s_J": 4440.9541684369715,
+  "peak_1s_W": 197.60460086135708,
+  "energy_30s_no_inertia_J": 5408.751760052706,
+  "peak_voltage_V": 44.46056024559201,
+  "peak_current_A": 4.446056024559201,
+  "peak_coupling_torque_Nm": 1.6345113358416885,
+  "peak_generator_rpm": 1451.9559776585488,
+  "peak_turbine_rpm": 7383.833822448273,
+  "kinetic_energy_left_J": 564.2442347254866,
+  "turbine_shaft_work_J": 6817.014489851447
+ },
+ "limits": {
+  "ok": true,
+  "violated": []
+ },
+ "energy_split_J": {
+  "Load (scored)": 4440.9541684369715,
+  "Left in rotor": 564.2442347254866,
+  "Gearbox": 545.3611591881155,
+  "Generator friction": 851.958356373761,
+  "Brushes": 224.76151148621094,
+  "Winding": 188.74055215857143
+ },
+ "operating_points": [
+  {
+   "t_s": 0,
+   "turbine_rpm": 8922.613092065876,
+   "generator_rpm": 1754.5413029167928,
+   "turbine_power_W": 387.68170454110697,
+   "pct_of_turbine_peak_power": 99.78246327983807,
+   "load_W": 292.9610417164149,
+   "generator_efficiency_pct": 82.13849433159982
+  },
+  {
+   "t_s": 10,
+   "turbine_rpm": 7600.680104761931,
+   "generator_rpm": 1494.5965981558763,
+   "turbine_power_W": 285.3244464427173,
+   "pct_of_turbine_peak_power": 99.58026165952707,
+   "load_W": 209.97112174305272,
+   "generator_efficiency_pct": 79.98945866747253
+  },
+  {
+   "t_s": 20,
+   "turbine_rpm": 6322.950239368711,
+   "generator_rpm": 1243.3439886713088,
+   "turbine_power_W": 201.2401355573253,
+   "pct_of_turbine_peak_power": 96.86825725059524,
+   "load_W": 142.86119271837984,
+   "generator_efficiency_pct": 77.1634866467477
+  },
+  {
+   "t_s": 30,
+   "turbine_rpm": 5112.292438811278,
+   "generator_rpm": 1005.2804199769266,
+   "turbine_power_W": 135.03815526392358,
+   "pct_of_turbine_peak_power": 91.70438400011204,
+   "load_W": 91.1596134888396,
+   "generator_efficiency_pct": 73.37669579923853
+  }
+ ],
+ "curve_match_rule": {
+  "t_s": 10.0,
+  "gear_ratio": 5.622981188784699,
+  "resistance_ohm": 9.200133676163832
+ },
+ "open_load_fault": {
+  "peak_voltage_V": 87.95596482150947,
+  "rated_voltage_V": 90.0,
+  "exceeds_voltage_rating": false,
+  "peak_turbine_rpm": 13432.27357306861,
+  "exceeds_turbine_max_rpm": false
+ },
+ "robustness_turbine_torque": {
+  "0.8": {
+   "energy_30s_J": 3234.995647482377,
+   "peak_1s_W": 145.27018319071408,
+   "limits_ok": true
+  },
+  "1.2": {
+   "energy_30s_J": 5602.431917074605,
+   "peak_1s_W": 247.46349344415466,
+   "limits_ok": true
+  }
+ },
+ "optimizer": {
+  "objective": "energy_30s",
+  "search": {
+   "gearbox.ratio": [
+    2,
+    60
+   ]
+  },
+  "tried": [
+   {
+    "generator": "1hp",
+    "load.resistance_ohm": 1,
+    "resistance_ohm": 1.0,
+    "gear_ratio": 23.97420127546093,
+    "energy_30s_J": 2155.237531924467,
+    "peak_1s_W": 93.99602181751163,
+    "limits_ok": true,
+    "violated": []
+   },
+   {
+    "generator": "1hp",
+    "load.resistance_ohm": 10,
+    "resistance_ohm": 10.0,
+    "gear_ratio": 5.085439184151837,
+    "energy_30s_J": 4439.817498785548,
+    "peak_1s_W": 197.54983137255408,
+    "limits_ok": true,
+    "violated": []
+   },
+   {
+    "generator": "2hp",
+    "load.resistance_ohm": 1,
+    "resistance_ohm": 1.0,
+    "gear_ratio": 46.17891338999786,
+    "energy_30s_J": 2299.2428426052757,
+    "peak_1s_W": 99.8501548266238,
+    "limits_ok": true,
+    "violated": []
+   },
+   {
+    "generator": "2hp",
+    "load.resistance_ohm": 10,
+    "resistance_ohm": 10.0,
+    "gear_ratio": 10.870577523723874,
+    "energy_30s_J": 4433.782568052635,
+    "peak_1s_W": 197.719841492436,
+    "limits_ok": true,
+    "violated": []
+   }
+  ]
+ },
+ "assumptions": [
+  "Turbine curves ASSUMED: placeholder at 25 % of isentropic air power, 17050 rpm free speed at start, 3 g·m² rotor",
+  "gearbox efficiency 0.92",
+  "Baldor CDP3450 1 hp: brush drop 2 V and constant friction torque"
+ ]
+}

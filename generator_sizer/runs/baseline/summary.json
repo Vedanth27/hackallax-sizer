@@ -1,0 +1,102 @@
+{
+ "name": "baseline",
+ "objective": "energy_30s",
+ "design": {
+  "generator": "Baldor CDP3450 1 hp",
+  "resistance_ohm": 9.2,
+  "gear_ratio": 5.62,
+  "chosen_by": "input file"
+ },
+ "result": {
+  "energy_30s_J": 4428.792771604139,
+  "peak_1s_W": 195.26546963303053,
+  "energy_30s_no_inertia_J": 5458.325500279266,
+  "peak_voltage_V": 42.39128313677074,
+  "peak_current_A": 4.607748167040298,
+  "peak_coupling_torque_Nm": 1.6857939781873377,
+  "peak_generator_rpm": 1391.8791623952811,
+  "peak_turbine_rpm": 7822.36089266148,
+  "kinetic_energy_left_J": 660.2163698449813,
+  "turbine_shaft_work_J": 6900.295142799013
+ },
+ "limits": {
+  "ok": true,
+  "violated": []
+ },
+ "energy_split_J": {
+  "Load (scored)": 4428.792771604139,
+  "Left in rotor": 660.2163698449813,
+  "Gearbox": 552.0236114239234,
+  "Generator friction": 819.8263810773457,
+  "Brushes": 233.7947786594329,
+  "Winding": 204.5909704273656
+ },
+ "operating_points": [
+  {
+   "t_s": 0,
+   "turbine_rpm": 9454.677549800408,
+   "generator_rpm": 1682.326966156656,
+   "turbine_power_W": 383.90630784765085,
+   "pct_of_turbine_peak_power": 98.81074246474951,
+   "load_W": 289.81404969939274,
+   "generator_efficiency_pct": 82.05524758853244
+  },
+  {
+   "t_s": 10,
+   "turbine_rpm": 8116.822372085994,
+   "generator_rpm": 1444.2744434316714,
+   "turbine_power_W": 286.52679822868106,
+   "pct_of_turbine_peak_power": 99.99989098658196,
+   "load_W": 210.99955208190804,
+   "generator_efficiency_pct": 80.04394026572687
+  },
+  {
+   "t_s": 20,
+   "turbine_rpm": 6809.162167527198,
+   "generator_rpm": 1211.594691730818,
+   "turbine_power_W": 205.06163471366463,
+   "pct_of_turbine_peak_power": 98.7077608979865,
+   "load_W": 146.0255414532091,
+   "generator_efficiency_pct": 77.40278421396813
+  },
+  {
+   "t_s": 30,
+   "turbine_rpm": 5556.049017904736,
+   "generator_rpm": 988.620821691234,
+   "turbine_power_W": 139.7179792874373,
+   "pct_of_turbine_peak_power": 94.88245155047574,
+   "load_W": 94.9501102402568,
+   "generator_efficiency_pct": 73.86783153596348
+  }
+ ],
+ "curve_match_rule": {
+  "t_s": 10.0,
+  "gear_ratio": 5.622981188784699,
+  "resistance_ohm": 9.200133676163832
+ },
+ "open_load_fault": {
+  "peak_voltage_V": 80.39942237298737,
+  "rated_voltage_V": 90.0,
+  "exceeds_voltage_rating": false,
+  "peak_turbine_rpm": 13568.911523609278,
+  "exceeds_turbine_max_rpm": false
+ },
+ "robustness_turbine_torque": {
+  "0.8": {
+   "energy_30s_J": 3269.520699518388,
+   "peak_1s_W": 145.4769561870628,
+   "limits_ok": true
+  },
+  "1.2": {
+   "energy_30s_J": 5527.526135165315,
+   "peak_1s_W": 241.9369327027821,
+   "limits_ok": true
+  }
+ },
+ "optimizer": null,
+ "assumptions": [
+  "Turbine curves ASSUMED: placeholder at 25 % of isentropic air power, 17050 rpm free speed at start, 3 g·m² rotor",
+  "gearbox efficiency 0.92",
+  "Baldor CDP3450 1 hp: brush drop 2 V and constant friction torque"
+ ]
+}
