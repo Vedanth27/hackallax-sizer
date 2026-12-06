@@ -147,7 +147,8 @@ def performance_report(case) -> dict:
         "disk_friction_zeta": lm.get("zeta_disk_friction"), "stator_profile_zeta": lm.get("zeta_p_stator"),
         "stator_secondary_zeta": lm.get("zeta_rest_stator"), "rotor_profile_zeta": lm.get("zeta_p_rotor"),
         "rotor_secondary_zeta": lm.get("zeta_rest_rotor"),
-        "rotor_velocity_coefficient_w2/w1": g.get("relative_velocity_ratio"),
+        "rotor_velocity_coefficient_w2/w1 (blade row)": g.get("relative_velocity_ratio"),
+        "w2/w1 stage-average (incl. admission/disk losses)": g.get("relative_velocity_ratio_stage"),
         "pressure_reaction_R_p": g.get("pressure_reaction"),
         "enthalpy_reaction_R_h (negative = rotor dissipation)": float(r["R_h_tt"])}.items() if v is not None}
 
@@ -207,6 +208,16 @@ def performance_report(case) -> dict:
                                           "min": float(lim["min_wall_mm"])}
     for v in rep["limits"].values():
         v["ok"] = v["value"] <= v["max"] if "max" in v else v["value"] >= v["min"]
+    warnings = []
+    if g.get("roughness_beyond_chart"):
+        warnings.append(f"rotor roughness k_s/chord = {g['ks_over_chord_rotor']:.2e} is past Traupel's chart "
+                        f"(2e-3): the roughness loss factor is held at its chart maximum, so a rougher surface "
+                        f"is not penalised further (k_s = {g['sand_grain_roughness'] * 1e6:.0f} um)")
+    phi_n = cfg["turbine"]["blades"].get("nozzle_velocity_coefficient")
+    if phi_n is not None:
+        warnings.append(f"nozzle loss from turbine.blades.nozzle_velocity_coefficient = {float(phi_n):g} "
+                        f"(zeta = {1 - float(phi_n) ** 2:.4f}), not the Traupel vane correlation")
+    rep["warnings"] = warnings
     return _clean(rep)
 
 
@@ -250,6 +261,9 @@ def format_report(rep: dict) -> str:
         lines.append(f"  {s['t_s']:6.1f} {s['stall_torque_Nm']:11.4f} {s['runaway_rpm']:12.0f} "
                      f"{s['torque_at_design_rpm_Nm']:9.4f} {s['power_at_design_rpm_W']:11.1f} "
                      f"{s['max_power_W']:8.1f} {s['rpm_at_max_power']:9.0f}")
+    if rep.get("warnings"):
+        lines.append("\n--- model notes ---")
+        lines += [f"  * {w}" for w in rep["warnings"]]
     if "limits" in rep:
         lines.append("\n--- limits ---")
         for k, v in rep["limits"].items():

@@ -11,7 +11,9 @@ How to turn the sizer's outputs into CAD. Every design run (`python run.py`, or 
 | `blades.png` | picture of all of it, to check against |
 | `performance.txt` | full performance report, including a `geometry_mm` section with the same numbers |
 
-Always take numbers from the files for the design you are building. The values quoted below are the current default design (19,007 rpm, converging slot nozzle) and are examples only.
+Always take numbers from the files for the design you are building. The values quoted below are examples only (some from an older default design).
+
+Note (Dec 2026): earlier exports used RocketTurbines' stage-average exit angle (which folds partial-admission/disk-friction losses into the triangle) as the blade exit angle - e.g. +49.9°. That was wrong; the exit metal angle is now the blade-row exit flow angle, close to −β1. Re-export any blade made from an older file.
 
 ## Coordinate system and conventions
 
@@ -33,11 +35,11 @@ Always take numbers from the files for the design you are building. The values q
 | `blade_count` | number of blades, evenly spaced | 66 |
 | `pitch_at_D_mean` | blade spacing along the mean circle, π·D_mean / blade_count | 5.44 |
 | `chord` | straight-line distance from leading edge (LE) to trailing edge (TE) | 15.56 |
-| `axial_width` | axial extent of the blade, LE to TE | 9.57 |
-| `stagger_y_offset_TE` | circumferential offset of the TE from the LE | 12.27 |
-| `inlet_metal_angle_beta1_from_axial` | blade camber angle at the LE | 75.56° |
-| `exit_metal_angle_beta2_from_axial` | blade camber angle at the TE | 49.93° |
-| `turning_beta1_minus_beta2` | flow turning done by the blade | 25.62° |
+| `axial_width` | axial extent of the blade, LE to TE (= chord for the impulse blade, rotor_width_to_chord = 1) | 15.56 |
+| `stagger_y_offset_TE` | circumferential offset of the TE from the LE (≈ 0 for the impulse blade) | 0 |
+| `inlet_metal_angle_beta1_from_axial` | blade camber angle at the LE | 79.3° |
+| `exit_metal_angle_beta2_from_axial` | blade camber angle at the TE (negative: leans against rotation; impulse blade ≈ −β1) | −73.2° |
+| `turning_beta1_minus_beta2` | flow turning done by the blade | 152.4° |
 | `LE_thickness`, `TE_thickness` | edge thickness (flat ends, ≥ 0.8 mm SLS floor) | 0.8 |
 | `max_thickness` | thickness at mid-chord | 1.6 |
 | `passage_opening_inlet` / `_exit` | free gap between neighbouring blades at the LE / TE, normal to the flow: pitch·cos β − t | see file |

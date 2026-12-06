@@ -47,10 +47,33 @@ def matched_gas(p_t0: float, T_t0: float, p_exit: float, dh_is: float):
     return gas
 
 
-@lru_cache(maxsize=4)
-def _loss_model(rotor_type: str, extrapolation: str):
+@lru_cache(maxsize=8)
+def _loss_model(rotor_type: str, extrapolation: str, nozzle_velocity_coefficient: float | None = None):
+    """Traupel loss model. With nozzle_velocity_coefficient set, the stator (nozzle) loss is
+    zeta = 1 - phi^2 instead of Traupel's vane-cascade correlation. That correlation treats each
+    discrete slot/hole nozzle as a cascade vane of chord = chord/pitch x nozzle spacing (~33 mm,
+    5 mm tall -> huge secondary loss), which is not the short nozzle that is actually built."""
     from RocketTurbines.TraupelLossModel import TraupelLossModel
-    return TraupelLossModel(extrapolation_method=extrapolation, rotor=rotor_type)
+    if nozzle_velocity_coefficient is None:
+        return TraupelLossModel(extrapolation_method=extrapolation, rotor=rotor_type)
+    zeta_n = 1.0 - float(nozzle_velocity_coefficient) ** 2
+
+    class _NozzleCoefficientLossModel(TraupelLossModel):
+        def calculate_blade_row_aerodynamic_loss(self, blade_row, *args, **kwargs):
+            if blade_row != "stator":
+                return super().calculate_blade_row_aerodynamic_loss(blade_row, *args, **kwargs)
+            keys = ("zeta_p0", "corrected_zeta_p0", "zeta_h", "zeta_C", "zeta_f", "zeta_a",
+                    "zeta_short_blade", "zeta_rest")
+            breakdown = {k: 0.0 for k in keys}
+            breakdown.update(zeta_p=zeta_n, integrated_zeta_p=zeta_n)
+            return zeta_n, breakdown
+
+    return _NozzleCoefficientLossModel(extrapolation_method=extrapolation, rotor=rotor_type)
+
+
+# Traupel's roughness chart (chi_R, Fig. 8.4.6) ends at k_s/chord = 2e-3; beyond it the loss
+# model holds the last value (extrapolation: closest), i.e. rougher blades are NOT penalised further.
+TRAUPEL_MAX_KS_OVER_CHORD = 2e-3
 
 
 def flow_coefficient(tc: dict, gas, mdot: float, T_t0: float, dh_is: float, p_exit: float, u: float,
@@ -229,7 +252,9 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
     c0 = math.sqrt(2 * state["dh_is"])   # spouting velocity of the REAL available drop
 
     gas = matched_gas(p_t0, T_t0, p_amb, dh_is)
-    loss_model = _loss_model(tc["loss_model"]["rotor_type"], tc["loss_model"]["extrapolation"])
+    phi_n = bl.get("nozzle_velocity_coefficient")
+    loss_model = _loss_model(tc["loss_model"]["rotor_type"], tc["loss_model"]["extrapolation"],
+                             None if phi_n is None else float(phi_n))
     phi = flow_coefficient(tc, gas, mdot, T_t0, dh_is, p_amb, u, D)
 
     # Cheap pre-check (no RocketTurbines call): skip designs far outside the limits. Blade height
@@ -402,9 +427,21 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
         k = float(lim.get("round_nozzle_max_blade_over_jet", 1.5))
         violations["blade taller than jet"] = geometry["blade_height"] / (k * geometry["nozzle_exit_height"]) - 1
         violations["nozzle footprint"] = geometry["nozzle_footprint"] / t.p_stator - 1
-    # Blade angles (reported; the old symmetric-angle check is replaced by the impulse limits below).
-    geometry.update(beta1_deg=math.degrees(float(r["beta_1"])), beta2_deg=math.degrees(float(r["beta_2"])),
-                    blade_asymmetry_deg=abs(math.degrees(float(r["beta_1"]) + float(r["beta_2"]))))
+    # Blade angles. The rotor EXIT METAL angle is the blade-row exit flow angle (beta_2_blade: blade
+    # aerodynamic losses only, equal-area continuity). RocketTurbines' stage beta_2 additionally folds
+    # partial-admission / disk-friction / leakage losses into the exit velocity triangle - those are work
+    # losses (drag on the wheel), not a change of the flow leaving the blade, so beta_2 is NOT the blade
+    # shape. It is kept as beta2_stage_deg for reference.
+    # Roughness relative to the rotor chord, and whether it is past Traupel's chart (loss saturates there)
+    ks_over_c = float(t.sand_grain_roughness) / float(t.c_rotor)
+    geometry.update(sand_grain_roughness=float(t.sand_grain_roughness), ks_over_chord_rotor=ks_over_c,
+                    roughness_beyond_chart=ks_over_c > TRAUPEL_MAX_KS_OVER_CHORD)
+    br = t.blade_row_results_at_design_point or {}
+    beta2_blade = float(br.get("beta_2_blade", r["beta_2"]))
+    w2_blade = float(br.get("w_2_blade", r["w_2"]))
+    geometry.update(beta1_deg=math.degrees(float(r["beta_1"])), beta2_deg=math.degrees(beta2_blade),
+                    beta2_stage_deg=math.degrees(float(r["beta_2"])),
+                    blade_asymmetry_deg=abs(math.degrees(float(r["beta_1"]) + beta2_blade)))
 
     # Printability (SLS): free gap between neighbouring rotor blades. At the edges the gap normal to the
     # flow is pitch*cos(beta) - t (t = edge thickness, normal to the surface); the binding value is the
@@ -413,8 +450,8 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
     from sizer.turbine.blading import rotor_throat
     t_edge = float(t.t_TE_rotor)
     o_in = t.p_rotor * math.cos(float(r["beta_1"])) - t_edge
-    o_out = t.p_rotor * math.cos(float(r["beta_2"])) - t_edge
-    throat = rotor_throat(float(t.width_rotor), float(t.p_rotor), float(r["beta_1"]), float(r["beta_2"]),
+    o_out = t.p_rotor * math.cos(beta2_blade) - t_edge
+    throat = rotor_throat(float(t.width_rotor), float(t.p_rotor), float(r["beta_1"]), beta2_blade,
                           t_edge, float(t.c_rotor))
     geometry.update(rotor_passage_inlet=o_in, rotor_passage_exit=o_out,
                     rotor_passage_min=min(o_in, o_out, throat))
@@ -432,8 +469,9 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
     # energy objective already penalises; as hard limits they would only reject designs.
     p1, p2 = float(r["p_1"]), float(r["p_2"])
     R_p = (p1 - p2) / (float(r["p_t0"]) - p2)
-    w_ratio = float(r["w_2"]) / float(r["w_1"])
-    geometry.update(pressure_reaction=R_p, relative_velocity_ratio=w_ratio)
+    w_ratio = w2_blade / float(r["w_1"])             # blade velocity coefficient (aero losses only)
+    geometry.update(pressure_reaction=R_p, relative_velocity_ratio=w_ratio,
+                    relative_velocity_ratio_stage=float(r["w_2"]) / float(r["w_1"]))
     if lim.get("max_nozzle_angle_deg") is not None:
         violations["nozzle angle"] = abs(geometry["alpha1_deg"]) / float(lim["max_nozzle_angle_deg"]) - 1
     problems = [f"{k} limit ({v:+.1%})" for k, v in violations.items() if v > 1e-3]   # 0.1% tolerance

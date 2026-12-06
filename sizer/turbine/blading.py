@@ -32,7 +32,8 @@ def blade_geometry(design: TurbineDesign) -> dict:
     t = design.raw
     r = t.analysis_results_at_design_point
     g = design.geometry
-    beta1, beta2 = float(r["beta_1"]), float(r["beta_2"])
+    # exit METAL angle = blade-row exit flow angle (see design.py: stage beta_2 includes wheel losses)
+    beta1, beta2 = float(r["beta_1"]), math.radians(design.geometry["beta2_deg"])
     # blade-to-blade (cascade-plane) nozzle widths; slot: A/(n h), round: hole diameter
     d_t, d_e, eps = g["nozzle_throat_width"], g["nozzle_exit_width"], g["nozzle_area_ratio"]
     half_angle = math.radians(7.0)
@@ -42,10 +43,11 @@ def blade_geometry(design: TurbineDesign) -> dict:
         n_rotor=int(t.no_blades_rotor), n_stator=int(t.no_blades_stator), admission=float(t.admission_fraction),
         rotor_pitch=t.p_rotor, rotor_chord=t.c_rotor, rotor_width=t.width_rotor, stator_pitch=t.p_stator,
         axial_gap=t.s_ax, t_TE_rotor=t.t_TE_rotor, alpha1=float(r["alpha_1"]), beta1=beta1, beta2=beta2,
-        alpha2=float(r["alpha_2"]), nozzle_throat_d=d_t, nozzle_exit_d=d_e, nozzle_area_ratio=eps,
+        alpha2=float((t.blade_row_results_at_design_point or r).get("alpha_2_blade", r["alpha_2"])), nozzle_throat_d=d_t, nozzle_exit_d=d_e, nozzle_area_ratio=eps,
         nozzle_shape=g["nozzle_shape"], nozzle_exit_h=g["nozzle_exit_height"],
         nozzle_half_angle=half_angle, nozzle_diverging_length=diverging_len,
-        u=float(r["u"]), v1=float(r["v_1"]), w1=float(r["w_1"]), v2=float(r["v_2"]), w2=float(r["w_2"]),
+        u=float(r["u"]), v1=float(r["v_1"]), w1=float(r["w_1"]), v2=float((t.blade_row_results_at_design_point or r).get("v_2_blade", r["v_2"])),
+        w2=float((t.blade_row_results_at_design_point or r).get("w_2_blade", r["w_2"])),
     )
 
 

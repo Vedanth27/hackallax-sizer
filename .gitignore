@@ -1,6 +1,6 @@
 .venv/
 __pycache__/
 *.pyc
-results/
+results/.cache/
 *.h5
 scratch/
