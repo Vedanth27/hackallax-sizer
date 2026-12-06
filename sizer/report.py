@@ -155,8 +155,10 @@ def performance_report(case) -> dict:
     from sizer.turbine.blading import blade_geometry
     bg = blade_geometry(d)
     rep["geometry_mm"] = {
-        "D_mean": g["D_mean"] / MM, "D_tip": g["D_tip"] / MM, "D_hub": g["D_hub"] / MM,
-        "blade_height": g["blade_height"] / MM, "radial_clearance": d.raw.s_r / MM,
+        "D_mean": g["D_mean"] / MM, "D_tip (built)": g.get("D_tip_built", g["D_tip"]) / MM,
+        "D_hub (built)": g.get("D_hub_built", g["D_hub"]) / MM,
+        "blade_height (built, incl. overlap for the jet)": g.get("blade_height_built", g["blade_height"]) / MM,
+        "blade_height (meanline = expanded jet)": g["blade_height"] / MM, "radial_clearance": d.raw.s_r / MM,
         "rotor_blades": int(d.raw.no_blades_rotor), "rotor_pitch": g["rotor_pitch"] / MM,
         "rotor_chord": g["rotor_chord"] / MM, "rotor_axial_width": g["rotor_width"] / MM,
         "rotor_inlet_metal_angle_deg": math.degrees(bg["beta1"]),
@@ -191,11 +193,16 @@ def performance_report(case) -> dict:
         }
     rep["limits"] = {
         "tip_speed_m_s": {"value": g["tip_speed"], "max": float(lim["max_tip_speed_m_s"])},
-        "tip_diameter_mm": {"value": g["D_tip"] / MM, "max": float(lim["max_tip_diameter_mm"])},
+        "tip_diameter_mm": {"value": g.get("D_tip_built", g["D_tip"]) / MM, "max": float(lim["max_tip_diameter_mm"])},
         "nozzle_throat_min_dim_mm": {"value": g["nozzle_throat_min_dim"] / MM, "min": float(lim["min_nozzle_throat_mm"])},
     }
+    if lim.get("max_jet_height_over_blade") is not None and "jet_height_at_rotor" in g:
+        rep["limits"]["jet_height_at_rotor_mm"] = {"value": g["jet_height_at_rotor"] / MM,
+                                                   "max": float(lim["max_jet_height_over_blade"]) * g.get("blade_height_built", g["blade_height"]) / MM}
+        rep["geometry_mm"]["jet_height_expanded"] = g["jet_height_expanded"] / MM
+        rep["geometry_mm"]["jet_path_nozzle_to_rotor"] = g["jet_path_to_rotor"] / MM
     if lim.get("min_blade_height_mm") is not None:
-        rep["limits"]["blade_height_mm"] = {"value": g["blade_height"] / MM, "min": float(lim["min_blade_height_mm"])}
+        rep["limits"]["blade_height_mm"] = {"value": g.get("blade_height_built", g["blade_height"]) / MM, "min": float(lim["min_blade_height_mm"])}
     if lim.get("max_nozzle_angle_deg") is not None:
         rep["limits"]["nozzle_angle_deg"] = {"value": abs(g["alpha1_deg"]), "max": float(lim["max_nozzle_angle_deg"])}
     if lim.get("min_passage_mm") is not None:

@@ -39,7 +39,9 @@ def blade_geometry(design: TurbineDesign) -> dict:
     half_angle = math.radians(7.0)
     diverging_len = (d_e - d_t) / 2 / math.tan(half_angle)
     return dict(
-        D_mean=t.D_mean, D_hub=t.D_hub, D_tip=t.D_tip, blade_height=t.l_rotor,
+        # BUILT blade (with overlap to catch the spread jet, see design.py); meanline height kept too
+        D_mean=t.D_mean, D_hub=g.get("D_hub_built", t.D_hub), D_tip=g.get("D_tip_built", t.D_tip),
+        blade_height=g.get("blade_height_built", t.l_rotor), blade_height_meanline=t.l_rotor,
         n_rotor=int(t.no_blades_rotor), n_stator=int(t.no_blades_stator), admission=float(t.admission_fraction),
         rotor_pitch=t.p_rotor, rotor_chord=t.c_rotor, rotor_width=t.width_rotor, stator_pitch=t.p_stator,
         axial_gap=t.s_ax, t_TE_rotor=t.t_TE_rotor, alpha1=float(r["alpha_1"]), beta1=beta1, beta2=beta2,
@@ -169,12 +171,12 @@ def export_cad(design: TurbineDesign, out_dir: Path) -> list[Path]:
             "passage_opening_inlet": g["rotor_passage_inlet"] * mm, "passage_opening_exit": g["rotor_passage_exit"] * mm, "passage_narrowest": g["rotor_passage_min"] * mm,
             "tip_clearance_radial": t.s_r * mm,
             "shroud": ({"enabled": True, "ring_thickness_radial": t.t_shroud * mm,
-                        "ring_outer_diameter": (t.D_tip + 2 * t.t_shroud) * mm,
+                        "ring_outer_diameter": (bg["D_tip"] + 2 * t.t_shroud) * mm,
                         "ring_axial_width": bg["rotor_width"] * mm,
                         "seal_teeth": int(t.seal_teeth_number),
                         "seal_teeth_spacing_axial": t.seal_teeth_spacing * mm,
                         "seal_radial_clearance": t.s_r * mm,
-                        "casing_bore_over_teeth": (t.D_tip + 2 * t.t_shroud + 2 * t.s_r) * mm,
+                        "casing_bore_over_teeth": (bg["D_tip"] + 2 * t.t_shroud + 2 * t.s_r) * mm,
                         "note": "axial gaps shroud-to-casing: use >= 0.6 mm (print floor)"}
                        if getattr(t, "shrouded_rotor", False) else {"enabled": False}),
             "partial_admission_rotor": str(t.partial_admission_rotor),

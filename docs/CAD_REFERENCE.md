@@ -49,6 +49,8 @@ Note (Dec 2026): earlier exports used RocketTurbines' stage-average exit angle (
 | `partial_admission_rotor` | `enclosed`: the casing closely surrounds the rotor outside the nozzle arc (cuts windage). `free`: rotor spins in open space there | enclosed |
 | `design_rpm` | design speed | 19,007 |
 
+**Blade overlap:** `blade_height` is the BUILT blade height. It is deliberately taller than the nozzle slot (`throat_height_radial`) so the jet, which swells as it leaves the converging nozzle and spreads over the 0.6 mm axial gap, lands fully on the blades. Centre both the nozzle and the blade band radially on `D_mean`.
+
 ### Shroud (`cad_geometry.json → rotor → shroud`)
 The blade tips are joined by a continuous ring (shroud), printed with the rotor. The casing seals against the ring's outer surface with a half-labyrinth: teeth on the casing (or on the ring) pointing at the other part.
 
