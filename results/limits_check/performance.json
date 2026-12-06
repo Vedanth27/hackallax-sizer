@@ -1,0 +1,249 @@
+{
+  "feasible": true,
+  "message": "ok",
+  "objective": "design_rpm",
+  "objective_energy_kJ": 5.168512665915881,
+  "run": {
+    "duration_s": 30.0,
+    "energy_design_rpm_kJ": 5.168512665915881,
+    "energy_best_constant_rpm_kJ": 6.002075697953526,
+    "best_constant_rpm": 30298.181773834567,
+    "energy_max_power_tracking_kJ": 6.003248345077738,
+    "isentropic_energy_available_kJ": 29.671405769292416,
+    "run_efficiency_design_rpm": 0.17419170180554394,
+    "avg_shaft_power_design_rpm_W": 172.2837555305294,
+    "shaft_power_design_rpm_start_W": 175.71633214335785,
+    "shaft_power_design_rpm_end_W": 168.9202604460357,
+    "peak_power_W (max tracking)": 206.81686705180653,
+    "air_used_kg": 0.2789888093903906,
+    "shaft_energy_per_kg_air_kJ": 18.525878070914136,
+    "tank_p_start_bar": 16.526453909628,
+    "tank_p_end_bar": 11.31700528673443,
+    "tank_T_end_K": 268.7493374153898,
+    "nozzle_inlet_p_start_bar": 5.384106711199577,
+    "nozzle_inlet_p_end_bar": 5.313904756416151,
+    "nozzle_inlet_T_end_K": 268.7493374153898,
+    "mdot_start_g_s": 9.15545841741087,
+    "mdot_end_g_s": 9.449502056602952
+  },
+  "torque_speed_lines": [
+    {
+      "t_s": 0.0,
+      "stall_torque_Nm": 0.12722579638392512,
+      "runaway_rpm": 62092.92953151427,
+      "torque_at_design_rpm_Nm": 0.08828102284021215,
+      "power_at_design_rpm_W": 175.71633214335785,
+      "max_power_W": 206.81686705180653,
+      "rpm_at_max_power": 31046.464765757137
+    },
+    {
+      "t_s": 7.0,
+      "stall_torque_Nm": 0.12668364088077097,
+      "runaway_rpm": 61381.404998933605,
+      "torque_at_design_rpm_Nm": 0.08745530668999775,
+      "power_at_design_rpm_W": 174.0728100290998,
+      "max_power_W": 203.57572408627155,
+      "rpm_at_max_power": 30690.702499466803
+    },
+    {
+      "t_s": 15.0,
+      "stall_torque_Nm": 0.126103757891363,
+      "runaway_rpm": 60600.87359281601,
+      "torque_at_design_rpm_Nm": 0.0865520447751912,
+      "power_at_design_rpm_W": 172.27493925768982,
+      "max_power_W": 200.06703695711136,
+      "rpm_at_max_power": 30300.436796408005
+    },
+    {
+      "t_s": 30.0,
+      "stall_torque_Nm": 0.12506218581979253,
+      "runaway_rpm": 59137.6629509313,
+      "torque_at_design_rpm_Nm": 0.08486663242233378,
+      "power_at_design_rpm_W": 168.9202604460357,
+      "max_power_W": 193.62382680985073,
+      "rpm_at_max_power": 29568.83147546565
+    }
+  ],
+  "operating_point": {
+    "design_point_time_s": 7.0,
+    "rpm": 19007.112928365903,
+    "omega_rad_s": 1990.4202113901965,
+    "u_mean_m_s": 113.71352111358308,
+    "spouting_velocity_c0_m_s": 467.13080663788577,
+    "u_over_c0": 0.24342971925149104,
+    "p_t0_bar": 5.366965995072922,
+    "T_t0_K": 287.8285360996337,
+    "mdot_g_s": 9.22212019193782,
+    "pressure_ratio_t0_over_p2": 4.652859863656632,
+    "dh_isentropic_kJ_kg (real gas)": 109.1055952550809,
+    "isentropic_power_W": 1006.1849130552768,
+    "shaft_power_W": 174.0728100290998,
+    "shaft_torque_Nm": 0.08745530668999775,
+    "specific_work_kJ_kg": 18.87557377329327,
+    "effective_cp_J_kgK": 986.3420258321142,
+    "effective_gamma": 1.4105250669764047
+  },
+  "efficiency": {
+    "eta_ts": 0.1730028027358593,
+    "eta_tt": 0.2215416543764753,
+    "eta_poly_ts": 0.16074300458793883,
+    "eta_poly_tt": 0.1928082413916173,
+    "work_coefficient_psi_tt": 1.4597414725695894,
+    "flow_coefficient_phi": 0.6483459391266518,
+    "reaction_R_h_tt": -1.468434201545886,
+    "leaving_loss_frac (v2^2/2 / dh_is)": 0.2104852832721912
+  },
+  "stations": {
+    "0 nozzle inlet": {
+      "p_bar": 4.685440390081208,
+      "p_t_bar": 4.695275107814159,
+      "T_K": 287.65293941935494,
+      "T_t_K": 287.8285360996337,
+      "rho_kg_m3": 5.67407655241413,
+      "v_m_s": 18.611737444717384,
+      "M_abs": 0.0545341941490136
+    },
+    "1 nozzle exit / rotor inlet": {
+      "p_bar": 1.009115951350444,
+      "p_t_bar": 2.6504964781612546,
+      "T_K": 217.30712245411226,
+      "rho_kg_m3": 1.6176356160442897,
+      "v_m_s": 372.98320069318976,
+      "w_m_s": 261.78279894315807,
+      "M_abs": 1.257386177259823,
+      "M_rel": 0.8825117920157428,
+      "M_axial": 0.22008109061153563,
+      "alpha_deg": 79.91955960311252,
+      "beta_deg": 75.55915306963534
+    },
+    "2 rotor exit": {
+      "p_bar": 1.009115951350444,
+      "p_t_bar": 1.3778243302455209,
+      "T_K": 245.40846800828027,
+      "T_t_K": 268.6915904165486,
+      "rho_kg_m3": 1.4324026540518935,
+      "v_m_s": 214.3134252623794,
+      "w_m_s": 114.43407542118372,
+      "M_abs": 0.6798623577692889,
+      "M_rel": 0.36301701692157834,
+      "M_axial": 0.23387861923521386,
+      "alpha_deg": 69.87870033257141,
+      "beta_deg": 49.889521228457035
+    }
+  },
+  "energy_balance_kJ_kg": {
+    "available dh_is (real gas)": 109.1055952550809,
+    "- nozzle under-expansion": 6.686803679357428,
+    "- stator loss (h1 - h1s)": 32.86055757605535,
+    "- rotor dissipation (h2 - h1)": 27.71753810250637,
+    "    of which aerodynamic (profile + secondary) (zeta split)": 17.86042127960318,
+    "    of which tip clearance (zeta split)": 3.1157387353132586,
+    "    of which partial admission (zeta split)": 6.141490373448659,
+    "    of which disk friction (zeta split)": 0.5998877141412735,
+    "- leaving loss (v2^2/2)": 22.965122123846744,
+    "= shaft work": 18.87557377329327,
+    "closure residual (should be ~0)": 2.174419932998717e-11
+  },
+  "loss_coefficients": {
+    "stator_aero_zeta": 0.3208441329473444,
+    "rotor_aero_zeta": 0.515026147680488,
+    "rotor_clearance_zeta": 0.08984597243850209,
+    "partial_admission_zeta": 0.17709706162789576,
+    "disk_friction_zeta": 0.01729846421975878,
+    "stator_profile_zeta": 0.1334448744416075,
+    "stator_secondary_zeta": 0.1865119685222094,
+    "rotor_profile_zeta": 0.2566117706405199,
+    "rotor_secondary_zeta": 0.25752708705644073,
+    "rotor_velocity_coefficient_w2/w1": 0.43713366914543245,
+    "pressure_reaction_R_p": 0.0,
+    "enthalpy_reaction_R_h (negative = rotor dissipation)": -1.468434201545886
+  },
+  "geometry_mm": {
+    "D_mean": 114.15289324704398,
+    "D_tip": 119.11792848080799,
+    "D_hub": 109.18785801327995,
+    "blade_height": 4.965035233764015,
+    "radial_clearance": 0.2,
+    "rotor_blades": 66,
+    "rotor_pitch": 5.438802235493586,
+    "rotor_chord": 15.554974393511658,
+    "rotor_axial_width": 9.56630925200967,
+    "rotor_inlet_metal_angle_deg": 75.55915306963534,
+    "rotor_exit_metal_angle_deg": 49.889521228457035,
+    "rotor_turning_deg": 125.44867429809239,
+    "rotor_passage_inlet (pitch-t)cos(b1)": 1.1568260779686517,
+    "rotor_passage_exit (pitch-t)cos(b2)": 2.9886110324597692,
+    "axial_gap_stator_rotor": 2.393072983617178,
+    "nozzles": 1,
+    "nozzle_pitch": 17.604951404812116,
+    "nozzle_angle_from_axial_deg": 79.91955960311252,
+    "admission_fraction": 0.04904419693934525,
+    "admitted_arc_deg": 17.65591089816429,
+    "nozzle_type": "converging",
+    "nozzle_shape": "slot",
+    "nozzle_throat_width": 1.452797286593389,
+    "nozzle_throat_height": 4.965035233764015,
+    "nozzle_exit_width": 1.452797286593389,
+    "nozzle_exit_height": 4.965035233764015,
+    "nozzle_exit_footprint_on_rotor_face": 8.300246156754877,
+    "nozzle_area_ratio": 1.0,
+    "nozzle_diverging_length (7 deg half angle)": 0.0,
+    "total_throat_area_mm2": 7.213189715452933
+  },
+  "converging_nozzle": {
+    "throat_pressure_p_star_bar": 2.831123081603031,
+    "throat_velocity_v_star_m_s": 310.2900928132107,
+    "equivalent_jet_velocity_v_eff_m_s": 452.1122078465994,
+    "ideal_fully_expanded_velocity_m_s": 467.13080663788577,
+    "underexpansion_energy_loss_frac": 0.06326780030830814,
+    "equivalent_inlet_total_pressure_bar": 4.695275107814159,
+    "note": "meanline is run at the equivalent inlet pressure; eta uses the real available energy"
+  },
+  "limits": {
+    "tip_speed_m_s": {
+      "value": 118.54736619356609,
+      "max": 230.0,
+      "ok": 1.0
+    },
+    "blade_height_mm": {
+      "value": 4.965035233764015,
+      "min": 1.0,
+      "ok": 1.0
+    },
+    "tip_diameter_mm": {
+      "value": 119.11792848080799,
+      "max": 150.0,
+      "ok": 1.0
+    },
+    "nozzle_throat_min_dim_mm": {
+      "value": 1.452797286593389,
+      "min": 0.8,
+      "ok": 1.0
+    },
+    "nozzle_angle_deg": {
+      "value": 79.91955960311252,
+      "max": 80.0,
+      "ok": true
+    },
+    "rotor_passage_mm": {
+      "value": 1.1568260779686517,
+      "min": 0.8,
+      "ok": 1.0
+    },
+    "blade_edge_mm": {
+      "value": 0.8,
+      "min": 0.8,
+      "ok": true
+    },
+    "|pressure_reaction|": {
+      "value": 0.0,
+      "max": 0.05,
+      "ok": true
+    },
+    "w2/w1": {
+      "value": 0.43713366914543245,
+      "max": 1.0,
+      "ok": true
+    }
+  }
+}

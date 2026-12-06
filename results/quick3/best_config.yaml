@@ -1,0 +1,156 @@
+run:
+  name: quick3
+  duration_s: 30.0
+  sample_rate_hz: 10
+  output_dir: results
+  make_plots: true
+ambient:
+  pressure_pa: 101325.0
+  temperature_k: 294
+fluids:
+  gas: air
+  gas_model: real
+  tanks:
+    count: 1
+    volume_each_gal: 15.0
+    initial_pressure_psig: 225.0
+    wall_heat:
+      model: power
+      power_c_each: 67.881
+      power_n: 0.4
+      wall_area_m2_each: 0.87
+      natural_h_scale: 1.0
+    wall_hA_w_per_k_each: 0
+  regulator:
+    enabled: true
+    setpoint_psig: 125.0
+    reference_inlet_psig: 200.0
+    inlet_sensitivity: 0.0243
+    droop_psi_per_g_s: 0.0
+    dropout_dp_psi: 0.0
+  supply_line:
+    model: cda
+    cda:
+      cda_mm2: 4.022
+      cv: null
+      effective_diameter_mm: 6.35
+      discharge_coefficient: 0.8
+    hose:
+      segments:
+      - name: shop hose
+        length_m: 6
+        id_mm: 6.35
+        roughness_um: 5.0
+      fittings:
+      - name: QD coupler + plug
+        cv: 1.0
+        id_mm: 6.35
+      - name: tank valve + elbows
+        k: 2.0
+        id_mm: 6.35
+  nozzles:
+    total_throat_area_mm2: 5.0
+    expansion_ratio: 2.0
+  solver:
+    verbose: false
+turbine:
+  design_point_time_s: 6.635394450555829
+  rpm: 74596.5628330263
+  nozzle_count: 1
+  mean_diameter_mm: 50.17565156922931
+  admission_fraction: 0.06879380348112824
+  blade_height_over_diameter: 0.1135619026539838
+  flow_coefficient: null
+  reaction: 0.0
+  blades:
+    rotor_count: 90
+    chord_over_pitch_stator: 1.8923231198240118
+    chord_over_pitch_rotor: 2.8641152332111353
+    trailing_edge_stator_mm: 0.5
+    trailing_edge_rotor_mm: 0.5
+    radial_clearance_mm: 0.2
+    roughness_ra_um: 3.0
+    partial_admission_rotor: enclosed
+    nozzle_shape: slot
+    axial_gap_over_pitch: 0.438938278133998
+    rotor_width_to_chord: 0.6149499047193869
+  loss_model:
+    rotor_type: impulse_high_M
+    extrapolation: closest
+  offdesign:
+    model: euler_impulse
+  rotor_inertia_kg_m2: 0.0002
+  objective: design_rpm
+  map:
+    rpm_max: null
+    n_rpm: 61
+  limits:
+    max_tip_speed_m_s: 300.0
+    min_blade_height_mm: 1.0
+    max_tip_diameter_mm: 150.0
+    min_nozzle_throat_mm: 0.8
+    max_nozzle_angle_deg: 80.0
+drivetrain:
+  model: none
+  gear_ratio: 12.0
+  gearbox_efficiency: 0.95
+  generator: baldor_2hp
+  load_resistance_ohm: 20.0
+  generators:
+    pittman_12v:
+      ke_v_per_krpm: 3.6
+      armature_ohm: 0.8
+      inertia_kg_m2: 1.0e-05
+      max_current_a: 4.5
+    pittman_24v:
+      ke_v_per_krpm: 7.4
+      armature_ohm: 2.5
+      inertia_kg_m2: 1.0e-05
+      max_current_a: 2.8
+    baldor_1hp:
+      ke_v_per_krpm: 36.0
+      armature_ohm: 1.3
+      inertia_kg_m2: 0.004
+      max_current_a: 9.7
+    baldor_2hp:
+      ke_v_per_krpm: 72.0
+      armature_ohm: 1.2
+      inertia_kg_m2: 0.006
+      max_current_a: 10.0
+test_data:
+  blowdown:
+    csv: data/tank_blowdown.csv
+    time_column: time_s
+    pressure_column: pressure_psig
+    time_units: s
+    pressure_units: psig
+    tank_count: 1
+    tank_volume_each_gal: 15.0
+    initial_temperature_k: 294.0
+    final_temperature_k_estimate: null
+    fit_window:
+      start_s: null
+      end_s: null
+      min_pressure_psig: 3.0
+    fit_heat_transfer: true
+  regulated_blowdown:
+    csv: blowdown_real_IMG3170.csv
+    time_column: time_s
+    tank_pressure_column: tank_psig_raw
+    regulated_pressure_column: regulated_psig_raw
+    tank_temperature_column: tank_air_temp_C
+    time_units: s
+    pressure_units: psig
+    temperature_units: C
+    tank_count: 1
+    tank_volume_each_gal: 15.0
+    regulator_gauge: full
+    regulator:
+      setpoint_psig: null
+      reference_inlet_psig: 200.0
+      inlet_sensitivity: null
+      droop_psi_per_g_s: 0.0
+      dropout_dp_psi: 0.0
+    wall_heat:
+      model: power
+      wall_area_m2_each: 0.87

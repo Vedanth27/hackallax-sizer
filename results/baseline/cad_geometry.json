@@ -1,0 +1,58 @@
+{
+  "units": "mm, deg",
+  "rotor": {
+    "D_tip": 119.07930334025166,
+    "D_hub": 109.31193674983678,
+    "D_mean": 114.19562004504422,
+    "blade_height": 4.883683295207442,
+    "blade_count": 66,
+    "pitch_at_D_mean": 5.440667277353231,
+    "chord": 15.56030841323024,
+    "axial_width": 15.56030841323024,
+    "stagger_y_offset_TE": 0.0,
+    "inlet_metal_angle_beta1_from_axial": 79.25693087713753,
+    "exit_metal_angle_beta2_from_axial": -73.1470310211772,
+    "turning_beta1_minus_beta2": 152.40396189831475,
+    "LE_thickness": 0.8,
+    "TE_thickness": 0.8,
+    "max_thickness": 1.6,
+    "passage_opening_inlet": 0.21416862264559214,
+    "passage_opening_exit": 0.7773402973236639,
+    "passage_narrowest": 0.21416862264559214,
+    "tip_clearance_radial": 0.6,
+    "shroud": {
+      "enabled": true,
+      "ring_thickness_radial": 0.8,
+      "ring_outer_diameter": 120.67930334025166,
+      "ring_axial_width": 15.56030841323024,
+      "seal_teeth": 3,
+      "seal_teeth_spacing_axial": 7.78015420661512,
+      "seal_radial_clearance": 0.6,
+      "casing_bore_over_teeth": 121.87930334025167,
+      "note": "axial gaps shroud-to-casing: use >= 0.6 mm (print floor)"
+    },
+    "partial_admission_rotor": "enclosed",
+    "design_rpm": 19007.0,
+    "rotation": "blades move toward +y (circumferential) in the cascade view"
+  },
+  "nozzles": {
+    "type": "converging",
+    "shape": "slot",
+    "count": 1,
+    "angle_alpha1_from_axial": 82.08624986477825,
+    "throat_width": 1.4763447103696237,
+    "throat_height_radial": 4.883683295207442,
+    "exit_width": 1.4763447103696237,
+    "exit_height_radial": 4.883683295207442,
+    "area_ratio_exit_over_throat": 1.0,
+    "converging_length_along_axis": 1.7716136524435484,
+    "diverging_length_along_axis": 0.0,
+    "total_throat_area_mm2": 7.21,
+    "radius_of_nozzle_centreline": 57.09781002252211,
+    "admission_arc": 17.64,
+    "nozzle_centre_angles_in_arc": [
+      0.0
+    ],
+    "axial_gap_nozzle_exit_to_rotor_LE": 2.393893602035422
+  }
+}

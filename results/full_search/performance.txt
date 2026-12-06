@@ -1,0 +1,129 @@
+=== Turbine performance report ===
+feasible: True  (ok)
+objective (design_rpm): 9.097 kJ
+
+--- operating_point ---
+  design_point_time_s             13.26
+  rpm                             1.833e+04
+  omega_rad_s                     1920
+  u_mean_m_s                      101.8
+  spouting_velocity_c0_m_s        434.4
+  u_over_c0                       0.2344
+  p_t0_bar                        4.194
+  T_t0_K                          282.6
+  mdot_g_s                        9.298
+  pressure_ratio_t0_over_p2       4.139
+  dh_isentropic_kJ_kg (real gas)  94.36
+  isentropic_power_W              877.4
+  shaft_power_W                   303.9
+  shaft_torque_Nm                 0.1583
+  specific_work_kJ_kg             32.68
+  effective_cp_J_kgK              986
+  effective_gamma                 1.411
+
+--- efficiency ---
+  eta_ts                              0.3463
+  eta_tt                              0.3599
+  eta_poly_ts                         0.3046
+  eta_poly_tt                         0.3163
+  work_coefficient_psi_tt             3.152
+  flow_coefficient_phi                0.8366
+  reaction_R_h_tt                     -0.9919
+  leaving_loss_frac (v2^2/2 / dh_is)  0.04928
+
+--- geometry_mm ---
+  D_mean                                      105.9
+  D_tip                                       111.4
+  D_hub                                       100.5
+  blade_height                                5.459
+  radial_clearance                            0.2
+  rotor_blades                                136
+  rotor_pitch                                 2.45
+  rotor_chord                                 3.518
+  rotor_axial_width                           2.22
+  rotor_inlet_metal_angle_deg                 74.41
+  rotor_exit_metal_angle_deg                  -33.61
+  rotor_turning_deg                           108
+  axial_gap_stator_rotor                      1.013
+  nozzles                                     2
+  nozzle_pitch                                6.938
+  nozzle_angle_from_axial_deg                 78.61
+  admission_fraction                          0.04163
+  admitted_arc_deg                            14.99
+  nozzle_shape                                slot
+  nozzle_throat_width                         0.8445
+  nozzle_throat_height                        5.459
+  nozzle_exit_width                           1.368
+  nozzle_exit_height                          5.459
+  nozzle_exit_footprint_on_rotor_face         6.928
+  nozzle_area_ratio                           1.62
+  nozzle_diverging_length (7 deg half angle)  2.132
+  total_throat_area_mm2                       9.221
+
+--- losses ---
+  stator_aero_zeta                0.2608
+  rotor_aero_zeta                 0.4052
+  rotor_clearance_zeta            0.06694
+  partial_admission_zeta          0.07271
+  disk_friction_zeta              0.01152
+  rotor_additional_total_zeta     0.1512
+  stator_profile_zeta             0.1796
+  stator_secondary_zeta           0.08014
+  rotor_profile_zeta              0.2325
+  rotor_secondary_zeta            0.1716
+  dh_loss_stator_kJ_kg            24.61
+  dh_loss_rotor_kJ_kg             15.25
+  dh_loss_rotor_additional_kJ_kg  14.22
+  dh_leaving_kJ_kg                4.65
+
+--- run ---
+  duration_s                      30
+  energy_design_rpm_kJ            9.097
+  energy_best_constant_rpm_kJ     11.31
+  best_constant_rpm               3.286e+04
+  energy_max_power_tracking_kJ    11.31
+  isentropic_energy_available_kJ  26.23
+  run_efficiency_design_rpm       0.3469
+  avg_shaft_power_design_rpm_W    303.2
+  shaft_power_design_rpm_start_W  308.9
+  shaft_power_design_rpm_end_W    297.7
+  peak_power_W (max tracking)     389.9
+  air_used_kg                     0.2795
+  shaft_energy_per_kg_air_kJ      32.55
+  tank_p_start_bar                16.53
+  tank_p_end_bar                  11.31
+  tank_T_end_K                    268.7
+  nozzle_inlet_p_start_bar        4.219
+  nozzle_inlet_p_end_bar          4.164
+  nozzle_inlet_T_end_K            268.7
+  mdot_start_g_s                  9.172
+  mdot_end_g_s                    9.467
+
+--- stations ---
+                      0 nozzle inlet  1 nozzle exit / rotor             2 rotor exit
+  p_bar                        4.179                   1.013                   1.013
+  p_t_bar                      4.194                   2.727                   1.082
+  T_K                          282.3                   211.8                   244.7
+  T_t_K                        282.6                                           249.4
+  rho_kg_m3                    5.158                   1.667                   1.443
+  v_m_s                        23.83                   373.5                   96.44
+  M_abs                      0.07048                   1.275                  0.3064
+  w_m_s                                                274.4                   102.3
+  M_rel                                               0.9369                   0.325
+  M_axial                                             0.2518                  0.2706
+  alpha_deg                                            78.61                   27.95
+  beta_deg                                             74.41                  -33.61
+
+--- torque-speed line (generator side) ---
+   t [s]  stall [Nm]  runaway rpm  T@design  P@design W   Pmax W  rpm@Pmax
+     0.0      0.2210        67374    0.1609       308.9    389.9     33687
+    13.3      0.2193        65919    0.1583       303.9    378.4     32960
+    15.0      0.2190        65734    0.1579       303.2    376.9     32867
+    30.0      0.2172        64127    0.1551       297.7    364.6     32064
+
+--- limits ---
+  tip_speed_m_s                   106.9  <= 230     OK
+  blade_height_mm                 5.459  >= 1       OK
+  tip_diameter_mm                 111.4  <= 150     OK
+  nozzle_throat_min_dim_mm       0.8445  >= 0.8     OK
+  nozzle_angle_deg                78.61  <= 80      OK

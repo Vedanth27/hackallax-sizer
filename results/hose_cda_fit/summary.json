@@ -1,0 +1,67 @@
+{
+  "hose_cda_mm2": 4.021831953385063,
+  "hose_cda_1sigma_mm2": 0.07841372586710013,
+  "equivalent_orifice_diameter_mm": 2.2629086338889888,
+  "equivalent_cv": 0.2234351085213924,
+  "regulator_gauge_mode": "full",
+  "regulator": {
+    "hose_cda_mm2": 4.021831953385063,
+    "setpoint_psig_at_reference": 126.13161968890705,
+    "reference_inlet_psig": 200.0,
+    "inlet_sensitivity": 0.024336486418575613,
+    "droop_psi_per_g_s": 0.0
+  },
+  "stage1_values": {
+    "cda_mm2": 4.021831953385063,
+    "m0_kg": 1.016141528037892,
+    "setpoint_psig": 126.13161968890705,
+    "inlet_sensitivity": 0.024336486418575613
+  },
+  "stage1_1sigma": {
+    "cda_mm2": 0.07841372586710013,
+    "m0_kg": 0.0037502947979012814,
+    "setpoint_psig": 0.499619267759448,
+    "inlet_sensitivity": 0.009684580473521972
+  },
+  "initial_tank_pressure_psig": 202.55307876198256,
+  "initial_gas_T_C": 19.899999999999977,
+  "wall_heat_model": "power",
+  "wall_heat": {
+    "power_c": 67.88072011885113,
+    "power_n": 0.40004946009713044
+  },
+  "wall_heat_ode_twin": {
+    "power_c": 51.68408630823936,
+    "power_n": 0.4654199573614049
+  },
+  "fullflow_rms": {
+    "tank_pressure_psi": 4.091645573826622,
+    "tank_temperature_K": 0.0670874375311277,
+    "regulator_outlet_psi": 1.6007264010817648
+  },
+  "alternatives": {
+    "regulator_gauge_level": {
+      "hose_cda_mm2": 3.9041343300995064,
+      "setpoint_psig_at_reference": 154.33334474616558,
+      "reference_inlet_psig": 200.0,
+      "inlet_sensitivity": 0.5656338960013851,
+      "droop_psi_per_g_s": 0.0,
+      "mass_rms_g": 19.84693981416635,
+      "gauge_rms_psi": 9.088755049664236
+    },
+    "ideal_regulator": {
+      "hose_cda_mm2": 4.025935303731275,
+      "setpoint_psig_at_reference": 124.91121446347465,
+      "reference_inlet_psig": 200.0,
+      "inlet_sensitivity": 0.0,
+      "droop_psi_per_g_s": 0.0,
+      "mass_rms_g": 20.324931002267242,
+      "gauge_rms_psi": 1.6311494882555284
+    }
+  },
+  "fullflow_mass_flow_g_s": {
+    "start": 9.224664309200422,
+    "end": 9.195455928852914
+  },
+  "air_used_kg": 0.3195701228452571
+}

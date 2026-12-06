@@ -1,0 +1,18 @@
+{
+  "cda_mm2": 14.024845524893042,
+  "cda_1sigma_mm2": 0.014881406171264856,
+  "equivalent_orifice_diameter_mm": 4.225752942505726,
+  "equivalent_cv": 0.7791580847162801,
+  "wall_hA_w_per_k": 15.256221004593844,
+  "wall_hA_1sigma": 0.203944108761841,
+  "start_time_offset_s": 0.06335172345000965,
+  "fit_rms_psi": 0.2066589349732108,
+  "fullflow_cda_rms_psi": 0.37496032842580385,
+  "fullflow_hose_rms_psi": 22.692120663591904,
+  "hose_model_equivalent_cda_mm2": 7.911123086892107,
+  "hose_extra_minor_K_to_match_test": NaN,
+  "initial_pressure_psig": 119.96090000000001,
+  "fit_duration_s": 42.6,
+  "model_final_gas_T_k": 269.5625813498882,
+  "final_temperature_estimate_k": null
+}
