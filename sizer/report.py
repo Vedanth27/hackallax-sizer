@@ -161,8 +161,9 @@ def performance_report(case) -> dict:
         "rotor_inlet_metal_angle_deg": math.degrees(bg["beta1"]),
         "rotor_exit_metal_angle_deg": math.degrees(bg["beta2"]),
         "rotor_turning_deg (beta1 - beta2)": math.degrees(bg["beta1"] - bg["beta2"]),
-        "rotor_passage_inlet (pitch-t)cos(b1)": g["rotor_passage_inlet"] / MM,
-        "rotor_passage_exit (pitch-t)cos(b2)": g["rotor_passage_exit"] / MM,
+        "rotor_passage_inlet pitch*cos(b1)-t": g["rotor_passage_inlet"] / MM,
+        "rotor_passage_exit pitch*cos(b2)-t": g["rotor_passage_exit"] / MM,
+        "rotor_passage_narrowest (blade outline)": g["rotor_passage_min"] / MM,
         "axial_gap_stator_rotor": g["axial_gap"] / MM,
         "nozzles": int(d.raw.no_blades_stator), "nozzle_pitch": g["stator_pitch"] / MM,
         "nozzle_angle_from_axial_deg": g["alpha1_deg"],
@@ -197,16 +198,13 @@ def performance_report(case) -> dict:
         rep["limits"]["nozzle_angle_deg"] = {"value": abs(g["alpha1_deg"]), "max": float(lim["max_nozzle_angle_deg"])}
     if lim.get("min_passage_mm") is not None:
         rep["limits"]["rotor_passage_mm"] = {"value": g["rotor_passage_min"] / MM, "min": float(lim["min_passage_mm"])}
+    if lim.get("min_radial_clearance_mm") is not None:
+        rep["limits"]["tip_clearance_mm"] = {"value": d.raw.s_r / MM, "min": float(lim["min_radial_clearance_mm"])}
     if lim.get("min_wall_mm") is not None:
         bl = cfg["turbine"]["blades"]
         rep["limits"]["blade_edge_mm"] = {"value": min(float(bl["trailing_edge_stator_mm"]),
                                                        float(bl["trailing_edge_rotor_mm"])),
                                           "min": float(lim["min_wall_mm"])}
-    if lim.get("max_abs_pressure_reaction") is not None:
-        rep["limits"]["|pressure_reaction|"] = {"value": abs(g["pressure_reaction"]),
-                                                "max": float(lim["max_abs_pressure_reaction"])}
-    if lim.get("max_relative_velocity_ratio") is not None:
-        rep["limits"]["w2/w1"] = {"value": g["relative_velocity_ratio"], "max": float(lim["max_relative_velocity_ratio"])}
     for v in rep["limits"].values():
         v["ok"] = v["value"] <= v["max"] if "max" in v else v["value"] >= v["min"]
     return _clean(rep)

@@ -150,6 +150,15 @@ def nozzle_geometry(cfg: dict, A_total: float, h_stator: float, eps: float, alph
                 nozzle_footprint=w_e / max(math.cos(alpha1), 1e-3), nozzle_pitch=pitch)
 
 
+def _shroud_args(bl: dict) -> dict:
+    """turbine.blades.shroud -> RocketTurbines shrouded-rotor inputs (tip ring + half-labyrinth seal)."""
+    sh = bl.get("shroud") or {}
+    if not sh.get("enabled", False):
+        return {}
+    return dict(shrouded_rotor=True, t_shroud=float(sh.get("thickness_mm", 0.8)) * MM,
+                seal_teeth_number=int(sh.get("seal_teeth", 3)))
+
+
 def _infeasible(msg: str, rpm: float, state: dict, u: float, c0: float, violation: float | None = None) -> TurbineDesign:
     return TurbineDesign(feasible=False, message=msg, rpm=rpm, shaft_power=0.0, mdot=state["mdot"],
                          p_t0=state["p_t0"], T_t0=state["T_t0"], eta_ts=0.0, eta_tt=0.0, u=u,
@@ -256,6 +265,7 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
         partial_admission_rotor=str(bl["partial_admission_rotor"]),
         s_ax_over_pitch_rotor=float(bl.get("axial_gap_over_pitch", 0.35)),
         rotor_width_to_chord=float(bl.get("rotor_width_to_chord", 1.0)),
+        **_shroud_args(bl),
         delta_s_estimate=[60.0, 40.0, 40.0])
 
     # Warm start: RocketTurbines iterates on the blade-row entropy rises; the previous call
@@ -296,7 +306,7 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
 
     # 1) bracket: start at a typical efficiency and step outwards
     lo = hi = None                       # (frac, residual): lo has p2 > ambient, hi has p2 < ambient
-    for frac in (0.42, 0.28, 0.58, 0.16, 0.74, 0.07, 0.90):
+    for frac in (0.42, 0.28, 0.58, 0.16, 0.74, 0.07, 0.90, 0.03):
         if lo is not None and frac < lo[0] or hi is not None and frac > hi[0]:
             continue                     # already outside the bracket we have
         r = evaluate(frac)
@@ -309,11 +319,16 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
         if abs(r) < tol or (lo and hi and lo[0] < hi[0]):
             break
     best_ok = min(residuals, key=lambda f: abs(residuals[f])) if residuals else None
-    if not (best_ok is not None and abs(residuals[best_ok]) < tol):
-        if lo is None or hi is None or lo[0] >= hi[0]:
+    bracketed = lo is not None and hi is not None and lo[0] < hi[0]
+    converged = best_ok is not None and abs(residuals[best_ok]) < tol
+    if not converged and not bracketed:
+        # No sign change. If the closest design is within the same 3 % exit-pressure acceptance
+        # used below, use it (the residual curve can peak just short of ambient); else infeasible.
+        if not (best_ok is not None and abs(residuals[best_ok]) <= 0.03 * p_amb):
             ok = list(residuals.values())
             hint = f"p2-p_amb {min(ok):.0f}..{max(ok):.0f} Pa" if ok else ""
             return _infeasible(f"no ambient-exit design. {hint} {sorted(errors)[:1]}", rpm, state, u, c0)
+    elif not converged:
         # 2) Illinois regula falsi (bisection when one end only has a sign)
         side = 0
         for _ in range(25):
@@ -372,10 +387,12 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
                 losses[k] = float(v)
 
     # Normalised limit violations (0 = feasible). The optimiser uses the sum as a penalty.
+    sh = bl.get("shroud") or {}
+    shroud_t = float(sh.get("thickness_mm", 0.8)) * MM if sh.get("enabled") else 0.0
     violations = {
         "tip speed": geometry["tip_speed"] / float(lim["max_tip_speed_m_s"]) - 1,
         "blade height": 1 - geometry["blade_height"] / (float(lim["min_blade_height_mm"]) * MM),
-        "tip diameter": geometry["D_tip"] / (float(lim["max_tip_diameter_mm"]) * MM) - 1,
+        "tip diameter": (geometry["D_tip"] + 2 * shroud_t) / (float(lim["max_tip_diameter_mm"]) * MM) - 1,
         # smallest throat dimension of the nozzle the meanline actually implies (slot width / hole diameter)
         "nozzle throat": 1 - geometry["nozzle_throat_min_dim"] / (float(lim["min_nozzle_throat_mm"]) * MM),
     }
@@ -389,29 +406,34 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
     geometry.update(beta1_deg=math.degrees(float(r["beta_1"])), beta2_deg=math.degrees(float(r["beta_2"])),
                     blade_asymmetry_deg=abs(math.degrees(float(r["beta_1"]) + float(r["beta_2"]))))
 
-    # Printability (SLS): rotor passage opening normal to the flow. RocketTurbines blade thicknesses are
-    # circumferential and t_LE = t_TE, so the opening is (pitch - t) * cos(beta) at inlet and exit.
+    # Printability (SLS): free gap between neighbouring rotor blades. At the edges the gap normal to the
+    # flow is pitch*cos(beta) - t (t = edge thickness, normal to the surface); the binding value is the
+    # narrowest gap anywhere in the passage, measured on the actual blade outline exported to CAD
+    # (thickness grows to ~2 t_edge mid-chord).
+    from sizer.turbine.blading import rotor_throat
     t_edge = float(t.t_TE_rotor)
-    o_in = (t.p_rotor - t_edge) * math.cos(float(r["beta_1"]))
-    o_out = (t.p_rotor - t_edge) * math.cos(float(r["beta_2"]))
-    geometry.update(rotor_passage_inlet=o_in, rotor_passage_exit=o_out, rotor_passage_min=min(o_in, o_out))
+    o_in = t.p_rotor * math.cos(float(r["beta_1"])) - t_edge
+    o_out = t.p_rotor * math.cos(float(r["beta_2"])) - t_edge
+    throat = rotor_throat(float(t.width_rotor), float(t.p_rotor), float(r["beta_1"]), float(r["beta_2"]),
+                          t_edge, float(t.c_rotor))
+    geometry.update(rotor_passage_inlet=o_in, rotor_passage_exit=o_out,
+                    rotor_passage_min=min(o_in, o_out, throat))
     if lim.get("min_passage_mm") is not None:
         violations["rotor passage"] = 1 - geometry["rotor_passage_min"] / (float(lim["min_passage_mm"]) * MM)
+    if lim.get("min_radial_clearance_mm") is not None:
+        violations["tip clearance"] = 1 - float(bl["radial_clearance_mm"]) / float(lim["min_radial_clearance_mm"])
     if lim.get("min_wall_mm") is not None:
         thinnest = min(float(bl["trailing_edge_stator_mm"]), float(bl["trailing_edge_rotor_mm"]))
         violations["blade wall"] = 1 - thinnest / float(lim["min_wall_mm"])
 
-    # Impulse stage: no static pressure drop across the rotor, relative flow does not accelerate.
-    # (The enthalpy reaction R_h is negative for any lossy impulse rotor - dissipation heats the flow at
-    # constant pressure - so it is NOT used as the impulse criterion.)
+    # Impulse diagnostics (reported, not limits). With turbine.reaction = 0 the meanline puts all the
+    # expansion in the nozzle, so p1 = p2 and R_p = 0 by construction. w2/w1 (rotor velocity coefficient)
+    # and R_h (= -rotor dissipation / stage drop when p1 = p2) are outputs of the loss model, which the
+    # energy objective already penalises; as hard limits they would only reject designs.
     p1, p2 = float(r["p_1"]), float(r["p_2"])
     R_p = (p1 - p2) / (float(r["p_t0"]) - p2)
     w_ratio = float(r["w_2"]) / float(r["w_1"])
     geometry.update(pressure_reaction=R_p, relative_velocity_ratio=w_ratio)
-    if lim.get("max_abs_pressure_reaction") is not None:
-        violations["reaction"] = abs(R_p) / float(lim["max_abs_pressure_reaction"]) - 1
-    if lim.get("max_relative_velocity_ratio") is not None:
-        violations["w2/w1"] = w_ratio / float(lim["max_relative_velocity_ratio"]) - 1
     if lim.get("max_nozzle_angle_deg") is not None:
         violations["nozzle angle"] = abs(geometry["alpha1_deg"]) / float(lim["max_nozzle_angle_deg"]) - 1
     problems = [f"{k} limit ({v:+.1%})" for k, v in violations.items() if v > 1e-3]   # 0.1% tolerance

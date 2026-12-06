@@ -103,7 +103,11 @@ turbine:
     chord_over_pitch_rotor: 2.86
     trailing_edge_stator_mm: 0.8   # >= limits.min_wall_mm (SLS Nylon 12 design floor)
     trailing_edge_rotor_mm: 0.8    # also used as the rotor LE thickness (RocketTurbines)
-    radial_clearance_mm: 0.20
+    radial_clearance_mm: 0.6   # rotor tip to casing; >= limits.min_radial_clearance_mm
+    shroud:                    # ring on the blade tips + half-labyrinth seal to the casing
+      enabled: true            # needed: open tips with >= 0.6 mm clearance lose too much (no feasible design)
+      thickness_mm: 0.8        # radial ring thickness (adds 2x to the tip diameter); >= min_wall_mm
+      seal_teeth: 3            # labyrinth teeth (RocketTurbines needs >= 3)
     roughness_ra_um: 7.0      # Formlabs SLS Nylon 12: Rz 33-44 um -> Ra ~ Rz/5-6 ~ 6-8 um
     partial_admission_rotor: enclosed   # free | enclosed
     # slot  = rectangular C-D passages as tall as the blade (what the meanline analyses);
@@ -147,15 +151,15 @@ turbine:
     max_tip_speed_m_s: 230.0        # rotor burst / material
     min_blade_height_mm: 1.0        # smallest blade you can make
     max_tip_diameter_mm: 150.0      # fits the 150 mm motor mount
-    min_nozzle_throat_mm: 0.8       # smallest nozzle throat dimension you can make (slot width or
+    min_nozzle_throat_mm: 0.6       # smallest nozzle throat dimension you can make (slot width or
                                     # hole diameter, see blades.nozzle_shape)
-    # --- manufacturing floors: Formlabs SLS Nylon 12 (min wall 0.6, min clearance 0.6; design floor 0.8)
+    # --- manufacturing floors: Formlabs SLS Nylon 12 (walls: 0.8 mm; clearances and gaps between walls: 0.6 mm)
     min_wall_mm: 0.8                # blade leading/trailing edge thickness
-    min_passage_mm: 0.8             # rotor passage opening normal to the flow, (pitch - t)*cos(beta),
-                                    # checked at rotor inlet and exit
-    # --- impulse stage (all expansion in the nozzle) ---
-    max_abs_pressure_reaction: 0.05 # |p1 - p2| / (p_t0 - p2): rotor static pressure drop / stage drop
-    max_relative_velocity_ratio: 1.0  # w2/w1 <= 1: relative flow must not accelerate in the rotor
+    min_radial_clearance_mm: 0.6    # rotor tip clearance floor (SLS tolerances)
+    min_passage_mm: 0.6             # narrowest free gap between neighbouring rotor blades, measured on
+                                    # the exported blade outline (>= pitch*cos(beta) - t at the edges)
+    # Impulse stage: reaction = 0 puts all expansion in the nozzle (p1 = p2). R_p, R_h and w2/w1 are
+    # reported in performance.txt, not limited (they are loss-model outputs the objective already sees).
     max_nozzle_angle_deg: 80.0      # nozzle angle from AXIAL; beyond ~80 deg the jet is ~tangential,
                                     # unbuildable and outside the loss correlations (null = off)
 

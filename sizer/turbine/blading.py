@@ -85,6 +85,16 @@ def rotor_profile(width: float, pitch: float, beta1: float, beta2: float, t_edge
     return np.vstack([upper, lower[::-1], upper[:1]])
 
 
+def rotor_throat(width: float, pitch: float, beta1: float, beta2: float, t_edge: float,
+                 chord: float | None = None) -> float:
+    """Narrowest free gap between neighbouring rotor blades: minimum distance between the blade
+    outline (rotor_profile, the exact shape exported to CAD) and the same outline shifted one pitch."""
+    prof = rotor_profile(width, pitch, beta1, beta2, t_edge, chord)[:-1]
+    other = prof + np.array([0.0, pitch])
+    d2 = ((prof[:, None, :] - other[None, :, :]) ** 2).sum(axis=-1)
+    return float(np.sqrt(d2.min()))
+
+
 def nozzle_profile(bg: dict) -> dict:
     """Nozzle passage walls in the blade-to-blade plane (x axial, y circumferential), exit-centre
     at (0, 0), axis inclined at alpha1 from axial. Returns both walls (mm-free, metres)."""
@@ -154,8 +164,17 @@ def export_cad(design: TurbineDesign, out_dir: Path) -> list[Path]:
             "turning_beta1_minus_beta2": math.degrees(bg["beta1"] - bg["beta2"]),
             "LE_thickness": bg["t_TE_rotor"] * mm, "TE_thickness": bg["t_TE_rotor"] * mm,
             "max_thickness": float(rotor_thickness(np.array([0.5]), bg["rotor_pitch"], bg["t_TE_rotor"])[0] * mm),
-            "passage_opening_inlet": g["rotor_passage_inlet"] * mm, "passage_opening_exit": g["rotor_passage_exit"] * mm,
-            "tip_clearance_radial": t.s_r * mm, "shroud": "none (open tip)",
+            "passage_opening_inlet": g["rotor_passage_inlet"] * mm, "passage_opening_exit": g["rotor_passage_exit"] * mm, "passage_narrowest": g["rotor_passage_min"] * mm,
+            "tip_clearance_radial": t.s_r * mm,
+            "shroud": ({"enabled": True, "ring_thickness_radial": t.t_shroud * mm,
+                        "ring_outer_diameter": (t.D_tip + 2 * t.t_shroud) * mm,
+                        "ring_axial_width": bg["rotor_width"] * mm,
+                        "seal_teeth": int(t.seal_teeth_number),
+                        "seal_teeth_spacing_axial": t.seal_teeth_spacing * mm,
+                        "seal_radial_clearance": t.s_r * mm,
+                        "casing_bore_over_teeth": (t.D_tip + 2 * t.t_shroud + 2 * t.s_r) * mm,
+                        "note": "axial gaps shroud-to-casing: use >= 0.6 mm (print floor)"}
+                       if getattr(t, "shrouded_rotor", False) else {"enabled": False}),
             "partial_admission_rotor": str(t.partial_admission_rotor),
             "design_rpm": design.rpm, "rotation": "blades move toward +y (circumferential) in the cascade view",
         },

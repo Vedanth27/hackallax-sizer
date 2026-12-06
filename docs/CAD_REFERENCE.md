@@ -40,16 +40,32 @@ Always take numbers from the files for the design you are building. The values q
 | `turning_beta1_minus_beta2` | flow turning done by the blade | 25.62° |
 | `LE_thickness`, `TE_thickness` | edge thickness (flat ends, ≥ 0.8 mm SLS floor) | 0.8 |
 | `max_thickness` | thickness at mid-chord | 1.6 |
-| `passage_opening_inlet` / `_exit` | gap between neighbouring blades normal to the flow, (pitch − t)·cos β; must stay ≥ 0.8 mm | 1.16 / 2.99 |
-| `tip_clearance_radial` | gap between blade tip and casing; casing bore = D_tip + 2 × this | 0.2 |
-| `shroud` | none: open blade tips | — |
+| `passage_opening_inlet` / `_exit` | free gap between neighbouring blades at the LE / TE, normal to the flow: pitch·cos β − t | see file |
+| `passage_narrowest` | narrowest free gap anywhere between neighbouring blades (measured on the blade outline); must stay ≥ 0.6 mm | see file |
+| `tip_clearance_radial` | gap between blade tip and casing; casing bore = D_tip + 2 × this (≥ 0.6 mm required) | 0.6 |
+| `shroud` | ring joining the blade tips, sealed to the casing with a labyrinth (see the Shroud section) | enabled |
 | `partial_admission_rotor` | `enclosed`: the casing closely surrounds the rotor outside the nozzle arc (cuts windage). `free`: rotor spins in open space there | enclosed |
 | `design_rpm` | design speed | 19,007 |
+
+### Shroud (`cad_geometry.json → rotor → shroud`)
+The blade tips are joined by a continuous ring (shroud), printed with the rotor. The casing seals against the ring's outer surface with a half-labyrinth: teeth on the casing (or on the ring) pointing at the other part.
+
+| Key | Meaning | Example |
+|---|---|---|
+| `ring_thickness_radial` | radial thickness of the ring, sitting on top of the blades from D_tip outward | 0.8 |
+| `ring_outer_diameter` | ring OD = D_tip + 2 × thickness | 120.8 |
+| `ring_axial_width` | ring axial width = rotor blade axial width | 9.57 |
+| `seal_teeth` | number of labyrinth teeth | 3 |
+| `seal_teeth_spacing_axial` | axial spacing between teeth | 4.78 |
+| `seal_radial_clearance` | radial gap from tooth tip to the opposite surface (≥ 0.6 mm required) | 0.6 |
+| `casing_bore_over_teeth` | bore at the tooth tips = ring OD + 2 × seal clearance | 122.0 |
+
+Axial gaps between the ring and the casing: keep ≥ 0.6 mm (print floor). The model uses a much smaller value internally; it has little effect on the predicted performance.
 
 ### Building the rotor
 1. Make a disc of diameter `D_hub`; its axial thickness is at least `axial_width`. Shaft, bore and hub design are up to you.
 2. Sketch the blade section from `rotor_blade_profile.csv` (a closed spline through the points). x is axial, y circumferential, LE at (0, 0).
-3. Wrap or project that section onto the cylinder at `D_mean`, then extend it radially from `D_hub` to `D_tip`. The blade has the same section at every radius: no twist, no taper. The model is meanline, and the blade is only ~5 mm tall.
+3. Wrap or project that section onto the cylinder at `D_mean`, then extend it radially from `D_hub` to `D_tip`, where it meets the shroud ring. The blade has the same section at every radius: no twist, no taper. The model is meanline, and the blade is only ~5 mm tall.
    - Simpler acceptable approximation: extrude the flat section radially from the hub to the tip. At ~4% height-to-diameter the error is negligible.
 4. Circular-pattern the blade `blade_count` times around the shaft axis.
 5. Orientation check: with the shaft axis pointing downstream (nozzle → rotor), the blade LE faces the nozzle, and the blade's curvature should match `blades.png`. The rotor turns toward +y.
@@ -85,6 +101,6 @@ The blade shape is a smooth cubic camber line that matches the inlet angle, exit
 6. With several nozzles, place them evenly inside `admission_arc` at the angles in `nozzle_centre_angles_in_arc`.
 
 ## Checks before you print
-- All walls ≥ 0.8 mm and all gaps ≥ 0.8 mm (Formlabs SLS Nylon 12 design floor). The sizer already checks the rotor passage opening, blade edges and nozzle throat. Also check anything you add yourself: casing walls, plenum, and so on.
-- Tip clearance is 0.2 mm in the model, which is tight for SLS tolerances (±0.3 mm typical). If the casing is printed, ask for a re-run with a larger `radial_clearance_mm`, because clearance changes the performance.
+- All walls ≥ 0.8 mm; all gaps and clearances ≥ 0.6 mm (Formlabs SLS Nylon 12). The sizer already checks the narrowest rotor passage, blade edges, nozzle throat and tip clearance. Also check anything you add yourself: casing walls, plenum, and so on.
+- Seal/tip clearance is 0.6 mm (the minimum allowed). With the shroud, the model predicts almost no leakage loss in this impulse stage (no pressure difference across the rotor), so more clearance is cheap if you need it. Ask for a re-run to confirm.
 - Never scale the parts. All dimensions come from one consistent design point; if anything must change, change it in config.yaml and re-run.
