@@ -32,6 +32,10 @@ from gensizer.sizer import _build, optimize, size  # noqa: E402
 from gensizer.turbine import RPM  # noqa: E402
 
 INPUTS = os.path.join(HERE, "inputs")
+# Turbine-sizer inputs shown in the form when the turbine comes from the turbine sizer.
+TURBINE_FIELDS = ("turbine.rpm", "turbine.mean_diameter_mm", "turbine.blade_height_over_diameter",
+                  "turbine.admission_fraction", "fluids.nozzles.total_throat_area_mm2",
+                  "turbine.rotor_inertia_kg_m2")
 PAGE = os.path.join(HERE, "gui", "index.html")
 
 
@@ -42,9 +46,22 @@ def _num(a, digits=5):
     return out[0] if a.ndim == 0 else out
 
 
+def _turbine_sizer_values(turbine):
+    """The turbine sizer's own values for TURBINE_FIELDS, read from its input file."""
+    with open(os.path.join(INPUTS, turbine["config"]), encoding="utf-8") as fh:
+        base = yaml.safe_load(fh)
+    return {k: C.get(base, k) for k in TURBINE_FIELDS}
+
+
 def _clean(raw):
-    """The design part of what the page sends (it also sends `cases`)."""
-    return {k: v for k, v in raw.items() if k in C.SECTIONS and k != "optimize"}
+    """The design part of what the page sends (it also sends `cases`). Turbine-sizer inputs
+    left at their own file's values are dropped, so they keep following that file."""
+    cfg = {k: v for k, v in raw.items() if k in C.SECTIONS and k != "optimize"}
+    turbine = cfg.get("turbine") or {}
+    if turbine.get("source") == "turbine_sizer" and turbine.get("config"):
+        same = _turbine_sizer_values(turbine)
+        cfg["turbine"] = {k: v for k, v in turbine.items() if k not in same or v != same[k]}
+    return cfg
 
 
 def run(raw):
@@ -96,7 +113,7 @@ def run(raw):
         "split": {"Load (scored)": design.energy, "Left in rotor": design.ke_end,
                   "Gearbox": design.losses["gearbox"], "Generator friction": design.losses["no_load"],
                   "Brushes": design.losses["brush"], "Winding": design.losses["copper"]},
-        "note": note,
+        "note": note + ". " + (gen.note[0].upper() + gen.note[1:] if gen.note else ""),
     }
 
 
@@ -124,6 +141,9 @@ def load(name):
     cfg = C.load(os.path.join(INPUTS, os.path.basename(name)))
     opt = cfg.pop("optimize", None) or {}
     cfg.pop("_dir")
+    if cfg["turbine"]["source"] == "turbine_sizer":  # show its main inputs, at their current values
+        for k, v in _turbine_sizer_values(cfg["turbine"]).items():
+            cfg["turbine"].setdefault(k, v)
     tries = opt.get("try") or {}
     cfg["cases"] = {
         "objective": opt.get("objective", cfg["run"]["objective"]),
@@ -152,7 +172,8 @@ def export(raw):
 
 def listing():
     return {"files": sorted(f for f in os.listdir(INPUTS) if f.endswith((".yaml", ".yml"))),
-            "generators": {k: {"name": g.name, "v_rated": g.v_rated, "i_cont": g.i_cont}
+            "generators": {k: {"name": g.name, "short": g.short or g.name, "v_rated": g.v_rated,
+                                "i_cont": g.i_cont}
                            for k, g in BY_KEY.items()}}
 
 

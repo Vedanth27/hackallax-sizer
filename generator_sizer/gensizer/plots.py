@@ -221,10 +221,12 @@ def plot_generator_curves(gen, resistances, path):
     load = f"{resistances[0]:g} Ω load" if single else "load resistance compared"
     fig.suptitle(f"{gen.name} as a generator, {load}", x=0.01, ha="left", fontsize=13,
                  fontweight="bold", color=INK)
-    fig.text(0.01, 0.005, f"Each line ends at its {' or '.join(stops)} rating. Ke {gen.kv} V/rpm, Kt {gen.kt} N·m/A, Rw {gen.rw} Ω from the datasheet. "
-             f"Brush drop {gen.v_brush:g} V and constant friction torque ASSUMED until bench test.",
+    drag = f"{gen.t_nl:g} N·m" + (f" + {gen.t_nl_slope:g} N·m per rad/s" if gen.t_nl_slope else "")
+    source = gen.note[0].upper() + gen.note[1:] + "." if gen.note else ""
+    fig.text(0.01, 0.005, f"Each line ends at its {' or '.join(stops)} rating. Ke {gen.kv:g} V/rpm, "
+             f"Kt {gen.kt:g} N·m/A, Rw {gen.rw:g} Ω, brush drop {gen.v_brush:g} V, drag {drag}.\n{source}",
              fontsize=8, color=INK2, ha="left", va="bottom")
-    fig.tight_layout(rect=(0, 0.03, 1, 0.99))
+    fig.tight_layout(rect=(0, 0.06, 1, 0.99))
     _save(fig, path)
 
 

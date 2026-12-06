@@ -19,7 +19,7 @@ from .turbine import RPM, LinearTurbine, MapTurbine
 DEFAULTS = {
     "run": {"duration_s": 30.0, "objective": "energy_30s", "curve_times_s": [0, 10, 20, 30],
             "robustness_torque_scales": [0.8, 1.2]},
-    "turbine": {"source": "placeholder", "inertia_gm2": 3.0},
+    "turbine": {"source": "placeholder"},
     "gearbox": {"ratio": 5.6, "efficiency": 0.92, "inertia_gm2": 0.0},
     "generator": "1hp",
     "load": {"resistance_ohm": 10.0},
@@ -74,7 +74,7 @@ def put(cfg, dotted, value):
 def build_turbine(cfg):
     """Return (Turbine, note). The note says where the curves came from and goes on every plot."""
     t = cfg["turbine"]
-    J = t.get("inertia_gm2", 0.0) * 1e-3
+    J = (3.0 if t.get("inertia_gm2") is None else t["inertia_gm2"]) * 1e-3
     w_max = t["max_rpm"] * RPM if t.get("max_rpm") else math.inf
     src = t["source"]
     if src == "placeholder":
@@ -88,7 +88,7 @@ def build_turbine(cfg):
             nozzle_area=t["nozzle_mm2"] * 1e-6 if t.get("nozzle_mm2") else None,
             duration=cfg["run"]["duration_s"])
         note = (f"Turbine curves ASSUMED: placeholder at {100 * eta:.0f} % of isentropic air power, "
-                f"{free:.0f} rpm free speed at start, {t['inertia_gm2']:g} g·m² rotor")
+                f"{free:.0f} rpm free speed at start, {J * 1e3:g} g·m² rotor")
     elif src == "linear":
         free = t["free_rpm"]
         free = [f * RPM for f in free] if isinstance(free, list) else free * RPM
@@ -106,8 +106,22 @@ def build_turbine(cfg):
         module, func = t["function"].split(":")
         turbine = getattr(importlib.import_module(module), func)(t)
         note = getattr(turbine, "note", f"Turbine curves from {t['function']}")
+    elif src in ("turbine_map", "turbine_sizer"):
+        # The real turbine (sizer/ at the repo root). Rotor inertia and speed limit come from
+        # the turbine side unless inertia_gm2 / max_rpm are given here.
+        from . import pipeline_turbine
+        inertia = t["inertia_gm2"] * 1e-3 if t.get("inertia_gm2") is not None else None
+        w_max = w_max if t.get("max_rpm") else None  # None = the turbine's own tip-speed limit
+        if src == "turbine_map":   # read a finished turbine run
+            turbine = pipeline_turbine.from_results(os.path.join(cfg["_dir"], t["folder"]), inertia, w_max)
+        else:                      # run the turbine sizer now; keys with a dot change its inputs
+            overrides = {k: v for k, v in t.items() if "." in k and v is not None and v != ""}
+            turbine = pipeline_turbine.from_config(os.path.join(cfg["_dir"], t["config"]), overrides,
+                                                   inertia, w_max)
+        note = turbine.note
     else:
-        raise ValueError("turbine.source must be placeholder, linear, csv or python")
+        raise ValueError("turbine.source must be placeholder, linear, csv, python, turbine_map "
+                         "or turbine_sizer")
     return turbine, note
 
 

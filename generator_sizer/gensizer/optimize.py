@@ -133,6 +133,35 @@ def _search(turbine, gen, drivetrain, limits, r_range, n_range, grid, refine, si
     return best[2], best[3]
 
 
+def best_ratio(turbine, gen, R, drivetrain=None, limits=None, n_range=(2.0, 60.0),
+               objective="energy", points=80, **sim_kw):
+    """Gear ratio with the highest objective for a fixed load R, inside the limits.
+
+    The whole range is scanned first, because a limit can split the allowed ratios
+    into separate pieces; the search then zooms in around the best point."""
+    drivetrain = drivetrain or Drivetrain()
+    limits = limits or Limits()
+    n = _axis(*n_range, points)
+    res = simulate(turbine, gen, R, n, drivetrain, **sim_kw)
+    ok = _feasible(res, gen, turbine, limits)
+    val = getattr(res, objective)
+    k = int(np.argmax(np.where(ok, val, -np.inf) if ok.any() else val))
+    near = (float(n[max(k - 1, 0)]), float(n[min(k + 1, n.size - 1)]))
+    return _search(turbine, gen, drivetrain, limits, (R, R), near, 16, 2, sim_kw, objective)[1]
+
+
+def startup_torque(turbine, gen, R, N, drivetrain=None, duration=3.0):
+    """Worst-case peak torque at the generator input during start-up, N m.
+
+    The turbine rotor is given no inertia, so the whole stall torque (times gear
+    ratio and gearbox efficiency) lands on the generator rotor at once. The real
+    rotor's inertia only lowers this."""
+    light = turbine.scaled()
+    light.J = 0.0
+    res = simulate(light, gen, R, N, drivetrain, dt=0.002, duration=duration)
+    return float(res.t_coupling_peak)
+
+
 def best_electrical(turbine, generators=None, drivetrain=None, limits=None,
                     r_range=(1.0, 100.0), n_range=None, grid=20, refine=2,
                     window_tol=0.005, robust_scales=(0.8, 1.2), dt=0.01,

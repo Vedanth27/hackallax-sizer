@@ -79,11 +79,11 @@ def simulate(turbine, gen, R, N, drivetrain=None, duration=30.0, dt=0.005,
         eff = np.where(tau >= 0, eta, 1 / eta)
         i = gen.current(w, R)
         p_turb = tau * N * w
-        p = np.stack((p_turb, p_turb - eff * N * tau * w, gen.t_nl * w,
+        p = np.stack((p_turb, p_turb - eff * N * tau * w, gen.drag(w) * w,
                       i * gen.v_brush, i * i * gen.rw, i * i * R))
         acc += 0.5 * (p_prev + p) * dt
         p_prev = p
-        t_c = gen.kt * i + gen.t_nl * (w > 0) + j_gen * (w - w0) / dt
+        t_c = gen.kt * i + gen.drag(w) * (w > 0) + j_gen * (w - w0) / dt
         np.maximum(peaks, np.stack((t_c, i * R, gen.ke * w, i, w)), out=peaks)
         if (k + 1) % stride == 0:
             marks.append(acc[5].copy())

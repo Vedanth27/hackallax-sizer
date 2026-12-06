@@ -30,6 +30,8 @@ def report_case(case: CaseResult, out_dir: Path) -> str:
         text += (f"\n\n--- drivetrain ({case.cfg['drivetrain']['model']}) ---\n"
                  f"  electrical energy {e.energy_j / 1e3:.3f} kJ, avg {e.average_power_w:.1f} W, "
                  f"peak 1 s {e.peak_1s_power_w:.1f} W")
+        if e.extra.get("report"):
+            text += "\n" + e.extra["report"]
     out_dir.mkdir(parents=True, exist_ok=True)
     (out_dir / "performance.txt").write_text(text, encoding="utf-8")
     (out_dir / "performance.json").write_text(json.dumps(rep, indent=2, default=float), encoding="utf-8")

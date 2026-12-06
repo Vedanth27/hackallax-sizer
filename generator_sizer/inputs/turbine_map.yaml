@@ -1,0 +1,30 @@
+# The generator side on a FINISHED turbine run: reads the hand-off files the turbine side
+# wrote (turbine_torque_lines.csv + turbine_map_meta.json). Works with plain Python.
+#     python size.py inputs/turbine_map.yaml
+# Make the files first, at the repo root:   .venv\Scripts\python run.py
+
+name: turbine_map
+
+turbine:
+  source: turbine_map
+  folder: ../../results/baseline   # the turbine run's output folder (results/<run.name>)
+  # Rotor inertia comes from that run. To try another value, add:  inertia_gm2: 0.2
+
+gearbox:
+  ratio: 43.0                 # starting value; replaced by the optimizer
+  efficiency: 0.92            # ASSUMED
+
+generator: 2hp
+load:
+  resistance_ohm: 10          # rule: one resistor, 1 or 10 ohm
+
+limits:
+  coupling_torque_Nm: 12      # structural, at the generator input, including start-up
+  fuse_A: 10
+
+optimize:
+  objective: energy_30s
+  search:
+    gearbox.ratio: [2, 60]
+  try:
+    generator: [2hp, 2hp_datasheet, 1hp, 1hp_rw2x]

@@ -121,6 +121,6 @@ Spec formats: `{min, max}`, `{min, max, integer: true}`, `{values: [...]}`. A bl
 - **Off-design uses the impulse Euler work equation**, `w = K·u·(c_u1 − u)`, with K calibrated to match RocketTurbines at the design point. It does not capture losses that scale differently with speed (disk friction grows roughly with u³). Treat results far from design rpm as approximate.
 - **The blowdown sees only the total nozzle throat area** (`fluids.nozzles.total_throat_area_mm2`) against the supply-line restriction. The nozzle count is a turbine choice (`turbine.nozzle_count`).
 - **Blade height is set by `turbine.blade_height_over_diameter`.** The flow coefficient is derived from it, which keeps the optimiser out of impossible geometry. Set `turbine.flow_coefficient` to a number to fix it directly instead.
-- **The `pmdc_placeholder` generator constants are guesses.** Use `fixed_speed` for turbine-only optimisation.
+- **Generator constants:** the 2 hp Baldor is bench-measured (Dec 5); the 1 hp and the Pittmans are datasheet values. Run the generator side in the pipeline with `--set drivetrain.model=gensizer`.
 - **Icing risk.** The nozzle exit static temperature reaches about 130–150 K, and shop air is wet.
 - PYroMat is pinned below 3 because 3.x uses Python 3.12-only syntax.

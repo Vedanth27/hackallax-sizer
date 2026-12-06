@@ -20,7 +20,7 @@ import numpy as np
 
 from . import config as C
 from .match import match, operating_point, turbine_curves
-from .optimize import _feasible, _search, evaluate
+from .optimize import _feasible, _search, evaluate, startup_torque
 from .sim import simulate
 from .turbine import RPM
 
@@ -85,7 +85,10 @@ def optimize(cfg, grid=20, refine=2, map_points=30, dt=0.01):
         C.put(c, "gearbox.ratio", n)
         rows.append({**dict(zip(keys, combo)), "resistance_ohm": r, "gear_ratio": n,
                      "energy_30s_J": d.energy, "peak_1s_W": d.peak_1s, "limits_ok": d.feasible,
-                     "violated": d.violated})
+                     "violated": d.violated, "peak_voltage_V": d.v_peak, "peak_current_A": d.i_peak,
+                     "peak_coupling_torque_Nm": d.t_coupling_peak,
+                     "startup_torque_worst_case_Nm": _startup_worst_case(turbine, gen, r, n, dtr, d),
+                     "peak_generator_rpm": d.rpm_gen_peak})
         rank = (d.feasible, d.energy if field == "energy" else d.peak_1s)
         if best is None or rank > best[0]:
             best = (rank, c)
@@ -95,7 +98,7 @@ def optimize(cfg, grid=20, refine=2, map_points=30, dt=0.01):
     lines.sort(key=lambda c: c["rank"], reverse=True)
 
     report = {"objective": objective, "search": {k: list(v) for k, v in search.items()},
-              "tried": rows, "map": None, "lines": lines,
+              "tried": rows, "tried_keys": keys, "map": None, "lines": lines,
               "line_key": next(iter(search)) if len(search) == 1 else None}
     if len(search) == 2:  # dense map over (R, N) at the winning combination, for the plot
         turbine, _, gen, dtr, limits = _build(best_cfg)
@@ -108,13 +111,19 @@ def optimize(cfg, grid=20, refine=2, map_points=30, dt=0.01):
     return best_cfg, report
 
 
+def _startup_worst_case(turbine, gen, R, N, dtr, design):
+    """Peak torque at the generator input if the turbine rotor had no inertia, so the
+    whole stall torque lands on the generator rotor at once. The real rotor's inertia
+    only lowers this, so it is the number to hold against the structural limit."""
+    return max(startup_torque(turbine, gen, R, N, dtr), design.t_coupling_peak)
+
+
 def _combo_label(keys, combo):
     """Short name of one tried combination, e.g. 'Baldor 1 hp, 10 Ω'."""
     parts = []
     for k, v in zip(keys, combo):
         if k == "generator":
-            words = C.BY_KEY[v].name.split()
-            parts.append(" ".join([words[0]] + words[-2:]))
+            parts.append(C.BY_KEY[v].short or C.BY_KEY[v].name)
         elif k == "load.resistance_ohm":
             parts.append(f"{v:g} Ω")
         else:
@@ -167,6 +176,7 @@ def size(cfg, out_dir=None, plots=True, write=True):
                    "energy_30s_no_inertia_J": no_inertia.energy,
                    "peak_voltage_V": design.v_peak, "peak_current_A": design.i_peak,
                    "peak_coupling_torque_Nm": design.t_coupling_peak,
+                   "startup_torque_worst_case_Nm": _startup_worst_case(turbine, gen, R, N, dtr, design),
                    "peak_generator_rpm": design.rpm_gen_peak,
                    "peak_turbine_rpm": design.rpm_turb_peak,
                    "kinetic_energy_left_J": design.ke_end,
@@ -184,13 +194,14 @@ def size(cfg, out_dir=None, plots=True, write=True):
             "peak_voltage_V": float(open_res.emf_peak), "rated_voltage_V": gen.v_rated,
             "exceeds_voltage_rating": bool(open_res.emf_peak > gen.v_rated),
             "peak_turbine_rpm": float(open_res.rpm_turb_peak),
+            "turbine_max_rpm": None if np.isinf(turbine.omega_max) else turbine.omega_max / RPM,
             "exceeds_turbine_max_rpm": bool(open_res.rpm_turb_peak * RPM > turbine.omega_max)},
         "robustness_turbine_torque": robust,
         "optimizer": None if not opt_report else {
             "objective": opt_report["objective"], "search": opt_report["search"],
-            "tried": opt_report["tried"]},
+            "tried_keys": opt_report["tried_keys"], "tried": opt_report["tried"]},
         "assumptions": [note, f"gearbox efficiency {dtr.eta:g}",
-                        f"{gen.name}: brush drop {gen.v_brush:g} V and constant friction torque"],
+                        gen.note or f"{gen.name}: constants from the catalog"],
     }
     if not write:
         return summary
@@ -300,23 +311,30 @@ def report(summary):
         f"  peaks         {r['peak_voltage_V']:.0f} V, {r['peak_current_A']:.1f} A, "
         f"{r['peak_coupling_torque_Nm']:.1f} N m, generator {r['peak_generator_rpm']:.0f} rpm, "
         f"turbine {r['peak_turbine_rpm']:.0f} rpm",
+        f"  start-up      {r['startup_torque_worst_case_Nm']:.1f} N m at the generator input, worst case "
+        f"(turbine rotor with no inertia)",
         f"  limits        {'ok' if summary['limits']['ok'] else 'BROKEN: ' + ', '.join(summary['limits']['violated'])}",
     ]
     o = summary["open_load_fault"]
     lines.append(f"  open load     {o['peak_voltage_V']:.1f} V against a {o['rated_voltage_V']:.0f} V rating"
                  f"{'  <-- EXCEEDS RATING' if o['exceeds_voltage_rating'] else ''}")
+    if o.get("turbine_max_rpm"):
+        lines.append(f"                turbine reaches {o['peak_turbine_rpm']:.0f} rpm against its "
+                     f"{o['turbine_max_rpm']:.0f} rpm limit"
+                     f"{'  <-- ROTOR OVERSPEED' if o['exceeds_turbine_max_rpm'] else ''}")
     for s, v in summary["robustness_turbine_torque"].items():
         lines.append(f"  turbine torque x{s}: {v['energy_30s_J'] / 1e3:.2f} kJ, "
                      f"limits {'ok' if v['limits_ok'] else 'BROKEN'}")
     if summary["optimizer"]:
         lines.append(f"  optimizer ({summary['optimizer']['objective']}), each combination tried:")
+        tried_keys = summary["optimizer"]["tried_keys"]
         for row in summary["optimizer"]["tried"]:
-            extra = ", ".join(f"{k} = {v}" for k, v in row.items()
-                              if k not in ("resistance_ohm", "gear_ratio", "energy_30s_J", "peak_1s_W",
-                                           "limits_ok", "violated"))
-            lines.append(f"    {extra or 'as given':40s} -> {row['resistance_ohm']:5.1f} ohm, "
+            extra = ", ".join(f"{k} = {v}" for k, v in row.items() if k in tried_keys)
+            lines.append(f"    {extra or 'as given':44s} -> {row['resistance_ohm']:4.1f} ohm, "
                          f"gear {row['gear_ratio']:5.2f}, {row['energy_30s_J'] / 1e3:.2f} kJ, "
-                         f"{row['peak_1s_W']:.0f} W{'' if row['limits_ok'] else '  (breaks limits)'}")
+                         f"{row['peak_1s_W']:.0f} W, {row['peak_voltage_V']:.0f} V, "
+                         f"{row['peak_current_A']:.1f} A, start-up {row['startup_torque_worst_case_Nm']:.1f} N m"
+                         f"{'' if row['limits_ok'] else '  (breaks limits)'}")
     for a in summary["assumptions"]:
         lines.append(f"  assumed: {a}")
     return "\n".join(lines)

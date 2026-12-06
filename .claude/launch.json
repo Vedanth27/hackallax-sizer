@@ -3,7 +3,7 @@
   "configurations": [
     {
       "name": "sizer-gui",
-      "runtimeExecutable": "python",
+      "runtimeExecutable": ".venv/Scripts/python.exe",
       "runtimeArgs": ["generator_sizer/gui.py", "--no-open", "--port", "8765"],
       "port": 8765
     }

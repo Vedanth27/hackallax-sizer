@@ -1,0 +1,173 @@
+{
+ "name": "real_turbine",
+ "objective": "energy_30s",
+ "design": {
+  "generator": "Baldor CDP3590 2 hp (measured)",
+  "resistance_ohm": 10.0,
+  "gear_ratio": 42.99725594690233,
+  "chosen_by": "optimizer"
+ },
+ "result": {
+  "energy_30s_J": 3111.4546801349766,
+  "peak_1s_W": 134.75818620954806,
+  "energy_30s_no_inertia_J": 4139.646780454129,
+  "peak_voltage_V": 36.70976201684405,
+  "peak_current_A": 3.6709762016844056,
+  "peak_coupling_torque_Nm": 2.866771910578099,
+  "startup_torque_worst_case_Nm": 5.006662143759989,
+  "peak_generator_rpm": 583.2524896993797,
+  "peak_turbine_rpm": 25078.25658127224,
+  "kinetic_energy_left_J": 713.0657912939503,
+  "turbine_shaft_work_J": 5215.105976616751
+ },
+ "limits": {
+  "ok": true,
+  "violated": []
+ },
+ "energy_split_J": {
+  "Load (scored)": 3111.4546801349766,
+  "Left in rotor": 713.0657912939503,
+  "Gearbox": 417.2084781293418,
+  "Generator friction": 556.0531035433727,
+  "Brushes": 92.88550926525652,
+  "Winding": 323.591286734038
+ },
+ "operating_points": [
+  {
+   "t_s": 0,
+   "turbine_rpm": 25774.312303973606,
+   "generator_rpm": 599.4408651520116,
+   "turbine_power_W": 200.71330595884027,
+   "pct_of_turbine_peak_power": 97.12403643576134,
+   "load_W": 142.5349031349976,
+   "generator_efficiency_pct": 77.1893232478627
+  },
+  {
+   "t_s": 10,
+   "turbine_rpm": 25500.92698540863,
+   "generator_rpm": 593.0826612958729,
+   "turbine_power_W": 196.59858634617123,
+   "pct_of_turbine_peak_power": 97.28188748612898,
+   "load_W": 139.45546820482963,
+   "generator_efficiency_pct": 77.10229939828639
+  },
+  {
+   "t_s": 20,
+   "turbine_rpm": 25238.41615828885,
+   "generator_rpm": 586.9773687292039,
+   "turbine_power_W": 192.68760928400008,
+   "pct_of_turbine_peak_power": 97.43643998697591,
+   "load_W": 136.5301740484778,
+   "generator_efficiency_pct": 77.01707631726491
+  },
+  {
+   "t_s": 30,
+   "turbine_rpm": 24976.257781295622,
+   "generator_rpm": 580.8802732002017,
+   "turbine_power_W": 188.82106169037516,
+   "pct_of_turbine_peak_power": 97.59477831532381,
+   "load_W": 133.63975236853736,
+   "generator_efficiency_pct": 76.93029532837781
+  }
+ ],
+ "curve_match_rule": {
+  "t_s": 10.0,
+  "gear_ratio": 47.8424530833406,
+  "resistance_ohm": 11.574230089460917
+ },
+ "open_load_fault": {
+  "peak_voltage_V": 83.44227567421082,
+  "rated_voltage_V": 180.0,
+  "exceeds_voltage_rating": false,
+  "peak_turbine_rpm": 50390.29331398911,
+  "turbine_max_rpm": 36864.02515815512,
+  "exceeds_turbine_max_rpm": true
+ },
+ "robustness_turbine_torque": {
+  "0.8": {
+   "energy_30s_J": 2254.7360563197944,
+   "peak_1s_W": 100.48839777370085,
+   "limits_ok": true
+  },
+  "1.2": {
+   "energy_30s_J": 3958.615905384197,
+   "peak_1s_W": 167.5951329463919,
+   "limits_ok": true
+  }
+ },
+ "optimizer": {
+  "objective": "energy_30s",
+  "search": {
+   "gearbox.ratio": [
+    2,
+    60
+   ]
+  },
+  "tried_keys": [
+   "generator"
+  ],
+  "tried": [
+   {
+    "generator": "2hp",
+    "resistance_ohm": 10.0,
+    "gear_ratio": 42.99725594690233,
+    "energy_30s_J": 3110.932381128539,
+    "peak_1s_W": 134.75437515112253,
+    "limits_ok": true,
+    "violated": [],
+    "peak_voltage_V": 36.709245350930146,
+    "peak_current_A": 3.6709245350930146,
+    "peak_coupling_torque_Nm": 2.8667353050118622,
+    "startup_torque_worst_case_Nm": 5.006662143759989,
+    "peak_generator_rpm": 583.2444784750966
+   },
+   {
+    "generator": "2hp_datasheet",
+    "resistance_ohm": 10.0,
+    "gear_ratio": 44.63205665980749,
+    "energy_30s_J": 3035.7119495265024,
+    "peak_1s_W": 133.08091721220035,
+    "limits_ok": true,
+    "violated": [],
+    "peak_voltage_V": 36.480603444356476,
+    "peak_current_A": 3.648060344435647,
+    "peak_coupling_torque_Nm": 2.967989386855907,
+    "startup_torque_worst_case_Nm": 5.183464468052666,
+    "peak_generator_rpm": 563.3950385245829
+   },
+   {
+    "generator": "1hp",
+    "resistance_ohm": 10.0,
+    "gear_ratio": 20.883297510101983,
+    "energy_30s_J": 3035.4006401012584,
+    "peak_1s_W": 134.18703771428045,
+    "limits_ok": true,
+    "violated": [],
+    "peak_voltage_V": 36.63188721115623,
+    "peak_current_A": 3.6631887211156235,
+    "peak_coupling_torque_Nm": 1.384922727472521,
+    "startup_torque_worst_case_Nm": 2.4351901064385837,
+    "peak_generator_rpm": 1206.869141670582
+   },
+   {
+    "generator": "1hp_rw2x",
+    "resistance_ohm": 10.0,
+    "gear_ratio": 20.522050582194527,
+    "energy_30s_J": 2905.8135465078976,
+    "peak_1s_W": 128.6030992022811,
+    "limits_ok": true,
+    "violated": [],
+    "peak_voltage_V": 35.86160532217661,
+    "peak_current_A": 3.586160532217661,
+    "peak_coupling_torque_Nm": 1.3604294569419906,
+    "startup_torque_worst_case_Nm": 2.3933445010561405,
+    "peak_generator_rpm": 1228.5237770138624
+   }
+  ]
+ },
+ "assumptions": [
+  "Turbine curves from the turbine sizer (config.yaml): 19007 rpm design speed, 114.3 mm mean diameter, 17 % efficiency at the design point, 0.2 g·m² rotor, rotor speed limit 36864 rpm",
+  "gearbox efficiency 0.92",
+  "2 hp constants bench-tested Dec 5 (Ke +/-5 %, J +/-8 %); drag measured to 400 rpm and extrapolated above"
+ ]
+}

@@ -160,29 +160,41 @@ turbine:
                                     # unbuildable and outside the loss correlations (null = off)
 
 # -----------------------------------------------------------------------------
-# DRIVETRAIN  (sizer/drivetrain) — gearbox + generator + load. OWNED BY TEAMMATE.
+# DRIVETRAIN  (sizer/drivetrain) — gearbox + generator + load. OWNED BY TEAMMATE (Tymur).
 # `model` picks the implementation:
 #   none             -> don't run a drivetrain (turbine side only; the generator side reads
 #                       results/<name>/turbine_map.csv and picks the gear ratio itself)
 #   fixed_speed      -> turbine held at design rpm, 'electrical' = shaft power
-#   pmdc_placeholder -> simple gearbox + brushed DC generator + resistor, with spin-up ODE
+#   gensizer         -> the generator side (generator_sizer/gensizer): spin-up, gearbox, brushed
+#                       DC generator (armature resistance, brush drop, drag) and load resistor
 #   some.module:fn   -> any plug-in function with the drivetrain interface
 # Everything under `drivetrain:` is passed through untouched to the chosen model.
 # -----------------------------------------------------------------------------
 drivetrain:
-  model: none                 # none | fixed_speed | pmdc_placeholder | module:function
-  gear_ratio: 12.0                 # turbine rpm / generator rpm
-  gearbox_efficiency: 0.95
+  model: none                 # none | fixed_speed | gensizer | module:function
+  gear_ratio: auto                 # turbine rpm / generator rpm; `auto` = most 30 s energy inside the limits
+  gear_ratio_range: [2.0, 60.0]    # searched when gear_ratio is auto
+  gearbox_efficiency: 0.92         # ASSUMED
   generator: baldor_2hp             # key into `generators` below
-  load_resistance_ohm: 20.0
+  load_resistance_ohm: 10.0        # rule: one resistor, 1 or 10 ohm
 
-  # PLACEHOLDER motor constants — verify against datasheets.
-  # ke_v_per_krpm = back-EMF constant; armature resistance in ohm.
+  limits:
+    coupling_torque_nm: 12.0       # structural limit at the generator input shaft, including start-up
+    fuse_a: 10.0                   # peak current also stays under the generator's max_current_a
+
+  # ke_v_per_krpm = back-EMF constant (the torque constant is the same number in SI units).
+  # drag = friction + iron loss torque: drag_torque_nm + drag_slope_nm_s_per_rad * speed.
+  # baldor_2hp is MEASURED (bench test Dec 5: Ke +/-5 %, J +/-8 % incl. spline hub; drag measured
+  # up to 400 rpm and extrapolated above). Every other entry is DATASHEET ONLY, with rotor inertia
+  # and brush drop assumed. The 2 hp measured 2.1x its datasheet armature resistance, so
+  # baldor_1hp_rw2x is the 1 hp with its resistance doubled (what-if, not measured).
   generators:
-    pittman_12v:   {ke_v_per_krpm: 3.6,  armature_ohm: 0.80, inertia_kg_m2: 1.0e-5,  max_current_a: 4.5}
-    pittman_24v:   {ke_v_per_krpm: 7.4,  armature_ohm: 2.50, inertia_kg_m2: 1.0e-5,  max_current_a: 2.8}
-    baldor_1hp:    {ke_v_per_krpm: 36.0, armature_ohm: 1.30, inertia_kg_m2: 4.0e-3,  max_current_a: 9.7}
-    baldor_2hp:    {ke_v_per_krpm: 72.0, armature_ohm: 1.20, inertia_kg_m2: 6.0e-3,  max_current_a: 10.0}
+    baldor_2hp:           {ke_v_per_krpm: 71.2, armature_ohm: 1.04,  brush_drop_v: 1.0, drag_torque_nm: 0.23,  drag_slope_nm_s_per_rad: 0.0023, inertia_kg_m2: 1.35e-2, max_current_a: 10.0, rated_voltage_v: 180.0}
+    baldor_2hp_datasheet: {ke_v_per_krpm: 71.5, armature_ohm: 0.494, brush_drop_v: 2.0, drag_torque_nm: 0.48,  drag_slope_nm_s_per_rad: 0.0,    inertia_kg_m2: 8.88e-3, max_current_a: 10.0, rated_voltage_v: 180.0}
+    baldor_1hp:           {ke_v_per_krpm: 33.3, armature_ohm: 0.425, brush_drop_v: 2.0, drag_torque_nm: 0.22,  drag_slope_nm_s_per_rad: 0.0,    inertia_kg_m2: 4.39e-3, max_current_a: 9.7,  rated_voltage_v: 90.0}
+    baldor_1hp_rw2x:      {ke_v_per_krpm: 33.3, armature_ohm: 0.85,  brush_drop_v: 2.0, drag_torque_nm: 0.22,  drag_slope_nm_s_per_rad: 0.0,    inertia_kg_m2: 4.39e-3, max_current_a: 9.7,  rated_voltage_v: 90.0}
+    pittman_12v:          {ke_v_per_krpm: 3.42, armature_ohm: 0.37,  brush_drop_v: 1.0, drag_torque_nm: 0.011, drag_slope_nm_s_per_rad: 0.0,    inertia_kg_m2: 1.4e-5,  max_current_a: 4.5,  rated_voltage_v: 12.0}
+    pittman_24v:          {ke_v_per_krpm: 6.85, armature_ohm: 1.38,  brush_drop_v: 1.0, drag_torque_nm: 0.011, drag_slope_nm_s_per_rad: 0.0,    inertia_kg_m2: 1.4e-5,  max_current_a: 2.8,  rated_voltage_v: 24.0}
 
 test_data:
   # Tank blowdown through the supply line to atmosphere (no turbine).

@@ -1,0 +1,29 @@
+# 1 hp vs 2 hp, measured vs datasheet constants, into the single 10 ohm resistor.
+# The gear ratio is re-optimized for each motor.   python size.py inputs/motors_10ohm.yaml
+
+name: motors_10ohm
+
+turbine:
+  source: placeholder         # old air model at 120 psig; turbine performance ASSUMED
+  efficiency: 0.25            # ASSUMED
+  free_rpm_at_start: 17050    # ASSUMED
+  inertia_gm2: 3.0            # ASSUMED
+
+gearbox:
+  ratio: 10.0                 # starting value; replaced by the optimizer
+  efficiency: 0.92            # ASSUMED
+
+generator: 2hp
+load:
+  resistance_ohm: 10          # rule: one resistor, 1 or 10 ohm; 1 ohm loses about half in the winding
+
+limits:
+  coupling_torque_Nm: 12      # structural, at the generator input, including start-up
+  fuse_A: 10
+
+optimize:
+  objective: energy_30s
+  search:
+    gearbox.ratio: [2, 60]
+  try:
+    generator: [2hp, 2hp_datasheet, 1hp, 1hp_rw2x]

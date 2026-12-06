@@ -18,7 +18,7 @@ from sizer.interfaces import DrivetrainResult, TurbineShaftModel
 
 BUILTIN = {
     "fixed_speed": "sizer.drivetrain.fixed_speed:evaluate",
-    "pmdc_placeholder": "sizer.drivetrain.pmdc_placeholder:evaluate",
+    "gensizer": "sizer.drivetrain.gensizer_model:evaluate",
 }
 
 

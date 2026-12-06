@@ -4,7 +4,8 @@ It is a stateless brake. For a shaft speed omega [rad/s] and load R [ohm]:
 
     EMF      E = ke * omega
     current  I = max(0, E - v_brush) / (rw + R)
-    torque   T = kt * I + t_nl          (t_nl: friction + iron, taken constant)
+    drag     T0 = t_nl + t_nl_slope * omega      (friction + iron loss)
+    torque   T = kt * I + T0
     scored   P = I^2 * R = V^2 / R
 
 Its two curves are torque vs speed and efficiency vs speed (Generator.curves).
@@ -12,7 +13,7 @@ Armature inductance is ignored (L/R is milliseconds). All functions accept
 floats or numpy arrays.
 """
 import math
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import numpy as np
 
@@ -28,6 +29,9 @@ class Generator:
     v_rated: float   # rated armature voltage, V
     J: float         # rotor inertia, kg m^2
     v_brush: float = 2.0  # total brush drop, V
+    t_nl_slope: float = 0.0  # growth of the no-load torque with speed, N m s / rad
+    short: str = ""      # short label for tables and legends
+    note: str = ""       # where the constants come from
 
     @property
     def ke(self):
@@ -38,25 +42,30 @@ class Generator:
     def current(self, omega, R):
         return np.maximum(self.ke * omega - self.v_brush, 0.0) / (self.rw + R)
 
+    def drag(self, omega):
+        """No-load (friction + iron) torque at speed omega, N m."""
+        return self.t_nl + self.t_nl_slope * omega
+
     def torque(self, omega, R):
         """Braking torque at the generator shaft, N m."""
-        return self.kt * self.current(omega, R) + self.t_nl
+        return self.kt * self.current(omega, R) + self.drag(omega)
 
     def torque_slope(self, omega, R):
-        """d torque / d omega, N m s / rad (zero below the brush cut-in speed)."""
-        return np.where(self.ke * omega > self.v_brush, self.kt * self.ke / (self.rw + R), 0.0)
+        """d torque / d omega, N m s / rad (only the drag slope below the brush cut-in speed)."""
+        return self.t_nl_slope + np.where(self.ke * omega > self.v_brush,
+                                          self.kt * self.ke / (self.rw + R), 0.0)
 
     def electrical(self, omega, R):
         """Everything at one operating point: V, I, powers [W] and efficiency."""
         omega = np.asarray(omega, float)
         i = self.current(omega, R)
-        p_shaft = (self.kt * i + self.t_nl) * omega
+        p_shaft = (self.kt * i + self.drag(omega)) * omega
         p_load = i * i * R
         with np.errstate(divide="ignore", invalid="ignore"):
             eff = np.where(p_shaft > 0, p_load / p_shaft, 0.0)
         return {"I": i, "V": i * R, "emf": self.ke * omega, "p_load": p_load,
                 "p_copper": i * i * self.rw, "p_brush": i * self.v_brush,
-                "p_noload": self.t_nl * omega, "p_shaft": p_shaft, "efficiency": eff}
+                "p_noload": self.drag(omega) * omega, "p_shaft": p_shaft, "efficiency": eff}
 
     def max_speed(self, R):
         """Highest speed inside the ratings for load R, and which rating stops it."""
@@ -85,7 +94,7 @@ class Generator:
         i_max = self.i_cont if i_max is None else i_max
         v_max = self.v_rated if v_max is None else v_max
         omega = np.linspace(1e-3, min(p_shaft / self.t_nl, v_max / self.ke), n)
-        i = (p_shaft / omega - self.t_nl) / self.kt
+        i = (p_shaft / omega - self.drag(omega)) / self.kt
         v = self.ke * omega - self.v_brush - i * self.rw
         ok = (i > 0) & (v > 0) & (i <= i_max)
         p_load = np.where(ok, v * i, 0.0)
@@ -100,14 +109,31 @@ class Generator:
 
 LB_IN2 = 2.926e-4  # kg m^2 per lb in^2
 
-BALDOR_1HP = Generator("Baldor CDP3450 1 hp", 0.0333, 0.318, 0.425, 0.22, 9.7, 90.0,
-                       J=15.0 * LB_IN2)        # J ASSUMED (about half the 2 hp rotor)
-BALDOR_2HP = Generator("Baldor CDP3590 2 hp", 0.0715, 0.682, 0.494, 0.48, 10.0, 180.0,
-                       J=30.34 * LB_IN2)       # J from the Baldor info packet
+# Both the measured and the datasheet versions are kept so results can be compared.
+BALDOR_2HP = Generator(
+    "Baldor CDP3590 2 hp (measured)", kv=0.0712, kt=0.68, rw=1.04, t_nl=0.23, i_cont=10.0,
+    v_rated=180.0, J=0.0135, v_brush=1.0, t_nl_slope=0.0023, short="2 hp measured",
+    note="2 hp constants bench-tested Dec 5 (Ke +/-5 %, J +/-8 %); drag measured to 400 rpm and "
+         "extrapolated above")
+BALDOR_2HP_DATASHEET = Generator(
+    "Baldor CDP3590 2 hp (datasheet)", 0.0715, 0.682, 0.494, 0.48, 10.0, 180.0,
+    J=30.34 * LB_IN2, short="2 hp datasheet",
+    note="2 hp datasheet constants; the bench test found Rw 1.04 ohm, not 0.494")
+BALDOR_1HP = Generator(
+    "Baldor CDP3450 1 hp (datasheet)", 0.0333, 0.318, 0.425, 0.22, 9.7, 90.0,
+    J=15.0 * LB_IN2, short="1 hp datasheet",
+    note="1 hp is datasheet-only (rotor inertia and 2 V brush drop ASSUMED); its Rw is likely "
+         "about 2x datasheet, as it was on the 2 hp")
+BALDOR_1HP_RW2X = replace(
+    BALDOR_1HP, name="Baldor CDP3450 1 hp (if Rw is 2x datasheet)", rw=0.85, short="1 hp, Rw x2",
+    note="1 hp what-if: datasheet constants with Rw doubled to 0.85 ohm, as the 2 hp bench test suggests")
 PITTMAN_12V = Generator("Pittman 14203S010 12 V", 0.00342, 0.0327, 0.37, 0.011, 4.5, 12.0,
-                        J=1.4e-5, v_brush=1.0)  # J, v_brush ASSUMED; v_rated from the name
+                        J=1.4e-5, v_brush=1.0, short="Pittman 12 V",
+                        note="Pittman datasheet; J, v_brush ASSUMED; v_rated from the name")
 PITTMAN_24V = Generator("Pittman 14203S009 24 V", 0.00685, 0.0654, 1.38, 0.011, 2.8, 24.0,
-                        J=1.4e-5, v_brush=1.0)  # J, v_brush ASSUMED; v_rated from the name
+                        J=1.4e-5, v_brush=1.0, short="Pittman 24 V",
+                        note="Pittman datasheet; J, v_brush ASSUMED; v_rated from the name")
 
-CATALOG = (BALDOR_1HP, BALDOR_2HP, PITTMAN_12V, PITTMAN_24V)
-BY_KEY = {"1hp": BALDOR_1HP, "2hp": BALDOR_2HP, "pittman12": PITTMAN_12V, "pittman24": PITTMAN_24V}
+CATALOG = (BALDOR_1HP, BALDOR_1HP_RW2X, BALDOR_2HP, BALDOR_2HP_DATASHEET, PITTMAN_12V, PITTMAN_24V)
+BY_KEY = {"1hp": BALDOR_1HP, "1hp_rw2x": BALDOR_1HP_RW2X, "2hp": BALDOR_2HP,
+          "2hp_datasheet": BALDOR_2HP_DATASHEET, "pittman12": PITTMAN_12V, "pittman24": PITTMAN_24V}

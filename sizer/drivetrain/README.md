@@ -44,4 +44,12 @@ If you'd rather plug your model straight into the pipeline (to get both sides in
 
 Built-ins:
 - `fixed_speed`: shaft held at design rpm, "electrical" = shaft power.
-- `pmdc_placeholder`: spin-up ODE, gearbox, ideal brushed DC generator and resistor. Its motor constants are guesses.
+- `gensizer`: the generator side itself ([generator_sizer/gensizer](../../generator_sizer/gensizer)): spin-up, gearbox, brushed DC generator with armature resistance, brush drop and speed-dependent drag, one load resistor. `gear_ratio: auto` picks the gear ratio with the most 30 s energy inside the limits (12 N·m at the generator input, rated voltage, 10 A). Try it: `python run.py --set drivetrain.model=gensizer`.
+
+## The whole chain in one run
+
+Two ways, same numbers:
+
+- **From the turbine side:** `python run.py --set drivetrain.model=gensizer` adds the generator side to the turbine report (gear ratio `auto` by default).
+- **From the generator side:** `python generator_sizer/size.py generator_sizer/inputs/real_turbine.yaml` runs the turbine sizer on `config.yaml`, then compares every motor at its own best gear ratio and writes plots to `generator_sizer/runs/real_turbine/`. `python generator_sizer/gui.py` shows the same thing interactively. Both need the project venv.
+- `generator_sizer/inputs/turbine_map.yaml` does the same from a finished turbine run's hand-off files (`results/<name>/`), with plain Python.

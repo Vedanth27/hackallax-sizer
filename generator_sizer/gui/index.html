@@ -38,7 +38,7 @@ input[type=range] { width: 100%; margin: 2px 0 6px; accent-color: var(--blue); }
 .actions { display: flex; gap: 8px; margin-top: 8px; }
 .actions button.primary { background: var(--blue); border-color: var(--blue); color: #fff; }
 .actions button:disabled { opacity: 0.55; cursor: default; }
-.checks label { display: inline-flex; align-items: center; gap: 5px; margin-right: 12px; color: var(--ink); }
+.checks label { display: flex; align-items: center; gap: 6px; margin: 3px 0; color: var(--ink); }
 #toast { color: var(--ink2); min-height: 20px; margin-top: 8px; }
 
 /* ---- results ---- */
@@ -145,7 +145,7 @@ const BLUES = ["#84b9f3", "#519ced", "#257de0", "#1b64be", "#0f4a96", "#0e3d7e"]
 const ramp = n => Array.from({ length: n }, (_, i) => BLUES[Math.round(n > 1 ? i * (BLUES.length - 1) / (n - 1) : 2)]);
 const num = (v, d = 0) => v == null || !isFinite(v) ? "–" :
   Number(v).toLocaleString("en-US", { maximumFractionDigits: d, minimumFractionDigits: d });
-const shortName = k => { const w = (generators[k]?.name || k).split(" "); return w.length > 2 ? [w[0], ...w.slice(-2)].join(" ") : w.join(" "); };
+const shortName = k => generators[k]?.short || k;
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
 let cfg = null, generators = {}, last = null, lastSweep = null, runSeq = 0, sweepSeq = 0, runTimer, sweepTimer;
@@ -177,18 +177,22 @@ async function doSweep() {
 
 /* ---------- inputs ---------- */
 const UNITS = [["_Nm", "N·m"], ["_rpm", "rpm"], ["_gm2", "g·m²"], ["_mm2", "mm²"], ["_psig", "psig"], ["_ohm", "Ω"], ["_A", "A"], ["_s", "s"]];
-const NAMES = { source: "Curve source", function: "Python function", file: "Curve file", inertia_gm2: "Rotor inertia, g·m²",
+const NAMES = { config: "Turbine sizer input file", folder: "Turbine run folder", "turbine.rpm": "Design speed, rpm",
+  "turbine.mean_diameter_mm": "Mean blade diameter, mm", "turbine.admission_fraction": "Admission fraction",
+  "turbine.blade_height_over_diameter": "Blade height / diameter", "turbine.rotor_inertia_kg_m2": "Rotor inertia, kg·m²",
+  "fluids.nozzles.total_throat_area_mm2": "Nozzle throat area, mm²", source: "Curve source", function: "Python function", file: "Curve file", inertia_gm2: "Rotor inertia, g·m²",
   max_rpm: "Speed limit, rpm", efficiency: "Efficiency", free_rpm_at_start: "Free speed at start, rpm",
   free_rpm_start: "Free speed at start, rpm", free_rpm_end: "Free speed at end, rpm",
   stall_torque_start_Nm: "Stall torque at start, N·m", stall_torque_end_Nm: "Stall torque at end, N·m" };
 function labelFor(key) {
   if (NAMES[key]) return NAMES[key];
-  let unit = ""; let k = key;
+  let unit = ""; let k = key.split(".").pop();
   for (const [suf, u] of UNITS) if (k.endsWith(suf)) { unit = ", " + u; k = k.slice(0, -suf.length); break; }
   k = k.replace(/_/g, " "); return k[0].toUpperCase() + k.slice(1) + unit;
 }
-const get = path => path.split(".").reduce((o, k) => o[k], cfg);
-function put(path, v) { const ks = path.split("."), leaf = ks.pop(); ks.reduce((o, k) => o[k], cfg)[leaf] = v; }
+const split = path => { const i = path.indexOf("."); return [path.slice(0, i), path.slice(i + 1)]; };
+const get = path => { const [s, k] = split(path); return cfg[s][k]; };
+function put(path, v) { const [s, k] = split(path); cfg[s][k] = v; }
 const stepFor = v => { const a = Math.abs(v) || 1; return Math.pow(10, Math.floor(Math.log10(a)) - 1); };
 
 function field(path, label, sweepToo = true) {
@@ -224,7 +228,7 @@ function buildForm() {
   f.append(sl);
 
   f.append(heading("Turbine"));
-  for (const k of Object.keys(cfg.turbine)) f.append(field("turbine." + k, labelFor(k)));
+  for (const k of Object.keys(cfg.turbine)) if (cfg.turbine[k] !== null && typeof cfg.turbine[k] !== "object") f.append(field("turbine." + k, labelFor(k)));
 
   f.append(heading("Gearbox"));
   f.append(field("gearbox.efficiency", "Efficiency"), field("gearbox.inertia_gm2", "Inertia at generator, g·m²"));
@@ -235,7 +239,7 @@ function buildForm() {
 
   f.append(heading("Cases to compare"));
   const ck = document.createElement("div"); ck.className = "checks";
-  ck.innerHTML = Object.entries(generators).map(([k, v]) => `<label><input type="checkbox" value="${k}" ${cfg.cases.generators.includes(k) ? "checked" : ""}>${esc(v.name.split(" ").slice(-2).join(" "))}</label>`).join("");
+  ck.innerHTML = Object.entries(generators).map(([k, v]) => `<label><input type="checkbox" value="${k}" ${cfg.cases.generators.includes(k) ? "checked" : ""}>${esc(v.short)}</label>`).join("");
   ck.addEventListener("change", () => { cfg.cases.generators = [...ck.querySelectorAll("input:checked")].map(i => i.value); changed(); });
   f.append(ck);
   const rs = document.createElement("div"); rs.className = "field";
@@ -365,7 +369,9 @@ function render() {
     readout("Peak voltage", num(R.v_peak), "V", `rated ${num(L.v)} V`, R.v_peak / L.v, R.v_peak > L.v) +
     readout("Peak current", num(R.i_peak, 1), "A", `limit ${num(L.i, 1)} A`, R.i_peak / L.i, R.i_peak > L.i) +
     readout("Coupling torque", num(R.torque_peak, 1), "N·m", `limit ${num(L.torque)} N·m`, R.torque_peak / L.torque, R.torque_peak > L.torque) +
-    readout("If the load goes open", num(R.open_load_V), "V", `rated ${num(L.v)} V`, R.open_load_V / L.v, R.open_load_V > L.v);
+    readout("If the load goes open", num(R.open_load_V), "V", `rated ${num(L.v)} V`, R.open_load_V / L.v, R.open_load_V > L.v) +
+    (L.turbine_rpm ? readout("Turbine speed", num(R.rpm_turb_peak), "rpm", `limit ${num(L.turbine_rpm)} rpm`, R.rpm_turb_peak / L.turbine_rpm, R.rpm_turb_peak > L.turbine_rpm) +
+      readout("Turbine speed if the load goes open", num(R.open_load_turbine_rpm), "rpm", `limit ${num(L.turbine_rpm)} rpm`, R.open_load_turbine_rpm / L.turbine_rpm, R.open_load_turbine_rpm > L.turbine_rpm) : "");
 
   const S = r.series, kp = S.P.indexOf(Math.max(...S.P));
   $("#l-power").textContent = `Peaks at ${num(S.P[kp])} W after ${num(S.t[kp], 1)} s, once the rotor has spun up.`;
