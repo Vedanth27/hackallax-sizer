@@ -3,30 +3,30 @@
   "sample_rate_hz": 10.0,
   "duration_s": 30.0,
   "metrics": {
-    "design_rpm": 19995.2,
-    "energy_design_rpm_j": 15761.153916117932,
-    "best_constant_rpm": 31310.326280387377,
-    "energy_best_constant_rpm_j": 18128.774271202503,
-    "energy_max_power_tracking_j": 18132.191112413282,
-    "peak_power_w": 624.3099532503453
+    "design_rpm": 18014.2,
+    "energy_design_rpm_j": 11295.905060527839,
+    "best_constant_rpm": 29837.498362290546,
+    "energy_best_constant_rpm_j": 13399.953726388509,
+    "energy_max_power_tracking_j": 13402.549724733355,
+    "peak_power_w": 461.6634631512005
   },
   "design": {
-    "rpm": 19995.2,
-    "mean_diameter_mm": 129.197,
-    "nozzle_count": 3,
-    "admission_fraction": 0.141823,
-    "eta_ts": 0.5136579730488867,
-    "shaft_power_w": 530.806225852926,
+    "rpm": 18014.2,
+    "mean_diameter_mm": 127.099,
+    "nozzle_count": 1,
+    "admission_fraction": 0.060328,
+    "eta_ts": 0.3740700656943736,
+    "shaft_power_w": 380.3034346395429,
     "rotor_inertia_kg_m2": 0.0002,
     "geometry_mm": {
-      "D_mean": 129.19201940155693,
-      "D_tip": 130.326449631996,
-      "D_hub": 128.05758917111788,
-      "blade_height": 1.1344302304390623,
-      "rotor_chord": 3.3948561314727796,
-      "nozzle_throat_width": 1.9233473110892536,
-      "nozzle_throat_height": 1.1344302304390623
+      "D_mean": 127.06355456555107,
+      "D_tip": 130.0650378933797,
+      "D_hub": 124.06207123772244,
+      "blade_height": 3.0014833278286313,
+      "rotor_chord": 7.374215867633514,
+      "nozzle_throat_width": 2.984531967699765,
+      "nozzle_throat_height": 2.984531967699765
     },
-    "nozzle_shape": "slot"
+    "nozzle_shape": "round"
   }
 }

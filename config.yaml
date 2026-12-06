@@ -76,7 +76,7 @@ fluids:
   # throat area; the nozzle count is a turbine choice (turbine.nozzle_count).
   # Nozzle dimensions follow from this + turbine.nozzle_count + turbine.blades.nozzle_shape.
   nozzles:
-    total_throat_area_mm2: 6.54571   # total over all nozzles
+    total_throat_area_mm2: 6.99588   # total over all nozzles
     expansion_ratio: 2.0      # exit/throat area; doesn't change choked mdot
 
   solver:
@@ -89,18 +89,18 @@ turbine:
   # Design-point time in the blowdown used to size the turbine [s].
   design_point_time_s: 7.0
 
-  rpm: 19995.2
-  nozzle_count: 3             # stator nozzles in the admitted arc
-  mean_diameter_mm: 129.197    # Euler/mean blade diameter -> sets blade speed u
-  admission_fraction: 0.141823  # fraction of circumference with nozzles
-  blade_height_over_diameter: 0.0093698   # rotor blade height / mean diameter
+  rpm: 18014.2
+  nozzle_count: 1             # stator nozzles in the admitted arc
+  mean_diameter_mm: 127.099    # Euler/mean blade diameter -> sets blade speed u
+  admission_fraction: 0.060328  # fraction of circumference with nozzles
+  blade_height_over_diameter: 0.0236391   # rotor blade height / mean diameter
   flow_coefficient: null      # v_axial/u at rotor exit; null = derived from blade height ratio
   reaction: 0.0               # 0 = pure impulse
 
   blades:
-    rotor_count: 72
+    rotor_count: 71
     chord_over_pitch_stator: 1.89
-    chord_over_pitch_rotor: 0.602215
+    chord_over_pitch_rotor: 1.31124
     trailing_edge_stator_mm: 0.8   # >= limits.min_wall_mm (SLS Nylon 12 design floor)
     trailing_edge_rotor_mm: 0.8    # also used as the rotor LE thickness (RocketTurbines)
     radial_clearance_mm: 0.6   # rotor tip to casing; >= limits.min_radial_clearance_mm
@@ -108,17 +108,19 @@ turbine:
       enabled: true            # needed: open tips with >= 0.6 mm clearance lose too much (no feasible design)
       thickness_mm: 0.8        # radial ring thickness (adds 2x to the tip diameter); >= min_wall_mm
       seal_teeth: 3            # labyrinth teeth (RocketTurbines needs >= 3)
+      axial_gap_mm: 0.6        # shroud-to-casing axial gap (print floor); drives the shroud gap loss
     roughness_ra_um: 13.0     # SLS Nylon 12 as printed: Ra 8-18 um (13 = mid). k_s = 5.863 Ra; over
                               # the whole range k_s/chord is past Traupel's chart (2e-3), where the
                               # loss model saturates - so 8 and 18 um give the same answer
-    nozzle_velocity_coefficient: 0.95  # nozzle exit v / isentropic v; loss = 1 - 0.95^2 = 0.0975.
-                              # Smooth drilled/reamed or insert nozzle: 0.94-0.97. null = Traupel vane
+    nozzle_velocity_coefficient: 0.90  # nozzle exit v / isentropic v; loss = 1 - 0.90^2 = 0.19.
+                              # 0.90 = small printed slot/hole; 0.95 only for a drilled/reamed insert
+                              # null = Traupel vane
                               # correlation (not meant for discrete slot/hole nozzles)
-    partial_admission_rotor: free   # free | enclosed
+    partial_admission_rotor: enclosed   # free | enclosed
     # slot  = rectangular C-D passages as tall as the blade (what the meanline analyses);
     #         throat width = total_throat_area / (nozzle_count * blade_height)
     # round = drilled C-D holes; blade height must stay near the hole size
-    nozzle_shape: slot
+    nozzle_shape: round
     # converging = plain choked nozzle (throat = exit), under-expanded jet finishes expanding
     #              outside the nozzle (BASELINE: simplest to make)
     # cd         = converging-diverging nozzle, fully expanded to ambient
@@ -160,7 +162,8 @@ turbine:
   # Hard limits (physics / manufacturing). Designs breaking these are infeasible.
   limits:
     max_tip_speed_m_s: 230.0        # rotor burst / material
-    min_blade_height_mm: null       # null = no limit (blade height left to the optimiser)
+    min_blade_height_mm: 3.0        # SLS tolerance ~ +-0.3 mm -> +-10 % flow area at 3 mm. Below this the
+                                    # model under-penalises short blades (no jet spread / overflow loss)
     max_tip_diameter_mm: 215.0      # incl. shroud ring; raised from 150 (motor mount) to allow ~8 in rotors
     min_nozzle_throat_mm: 0.6       # smallest nozzle throat dimension you can make (slot width or
                                     # hole diameter, see blades.nozzle_shape)

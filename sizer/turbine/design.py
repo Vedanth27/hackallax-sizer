@@ -173,13 +173,24 @@ def nozzle_geometry(cfg: dict, A_total: float, h_stator: float, eps: float, alph
                 nozzle_footprint=w_e / max(math.cos(alpha1), 1e-3), nozzle_pitch=pitch)
 
 
-def _shroud_args(bl: dict) -> dict:
-    """turbine.blades.shroud -> RocketTurbines shrouded-rotor inputs (tip ring + half-labyrinth seal)."""
+H_SHROUD_OVER_L = 0.008   # RocketTurbines default blade/casing overlap ratio (kept)
+
+
+def _shroud_args(bl: dict, h_est: float) -> dict:
+    """turbine.blades.shroud -> RocketTurbines shrouded-rotor inputs (tip ring + half-labyrinth seal).
+
+    RocketTurbines sets the shroud-to-casing axial gap as s_ax_shroud = 2 * 0.008 * blade height
+    (~0.02 mm for a 1 mm blade), which makes the shroud gap loss zeta_a = 0.04/sin(beta2) * s_ax/l
+    almost free. The real printed gap (shroud.axial_gap_mm, >= 0.6 mm) is imposed here through the
+    ratio, using the target blade height h_est = (h/D) * D (within a few % of the sized height)."""
     sh = bl.get("shroud") or {}
     if not sh.get("enabled", False):
         return {}
+    gap = float(sh.get("axial_gap_mm", 0.6)) * MM
     return dict(shrouded_rotor=True, t_shroud=float(sh.get("thickness_mm", 0.8)) * MM,
-                seal_teeth_number=int(sh.get("seal_teeth", 3)))
+                seal_teeth_number=int(sh.get("seal_teeth", 3)),
+                h_shroud_over_blade_length=H_SHROUD_OVER_L,
+                s_ax_shroud_over_h_shroud=gap / (H_SHROUD_OVER_L * max(h_est, 1e-5)))
 
 
 def _infeasible(msg: str, rpm: float, state: dict, u: float, c0: float, violation: float | None = None) -> TurbineDesign:
@@ -291,7 +302,7 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
         partial_admission_rotor=str(bl["partial_admission_rotor"]),
         s_ax_over_pitch_rotor=float(bl.get("axial_gap_over_pitch", 0.35)),
         rotor_width_to_chord=float(bl.get("rotor_width_to_chord", 1.0)),
-        **_shroud_args(bl),
+        **_shroud_args(bl, float(tc["blade_height_over_diameter"]) * D),
         delta_s_estimate=[60.0, 40.0, 40.0])
 
     # Warm start: RocketTurbines iterates on the blade-row entropy rises; the previous call

@@ -1,0 +1,32 @@
+{
+  "description": "Turbine shaft torque/power vs rpm at 10 Hz. torque(t, rpm) = stall_torque(t) * (1 - rpm/runaway_rpm(t)), clipped at 0. turbine_map.csv is that line sampled on an rpm grid.",
+  "sample_rate_hz": 10.0,
+  "duration_s": 30.0,
+  "metrics": {
+    "design_rpm": 18014.172708913396,
+    "energy_design_rpm_j": 11295.913413063,
+    "best_constant_rpm": 29837.59721720127,
+    "energy_best_constant_rpm_j": 13400.000356275732,
+    "energy_max_power_tracking_j": 13402.596364040774,
+    "peak_power_w": 461.66507072687307
+  },
+  "design": {
+    "rpm": 18014.172708913396,
+    "mean_diameter_mm": 127.09854677614767,
+    "nozzle_count": 1,
+    "admission_fraction": 0.060328128640397057,
+    "eta_ts": 0.374070382178557,
+    "shaft_power_w": 380.30370174080326,
+    "rotor_inertia_kg_m2": 0.0002,
+    "geometry_mm": {
+      "D_mean": 127.06310147565908,
+      "D_tip": 130.0645737802069,
+      "D_hub": 124.06162917111124,
+      "blade_height": 3.0014723045478227,
+      "rotor_chord": 7.374191403657173,
+      "nozzle_throat_width": 2.9845326630473425,
+      "nozzle_throat_height": 2.9845326630473425
+    },
+    "nozzle_shape": "round"
+  }
+}
