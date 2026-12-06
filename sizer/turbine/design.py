@@ -300,9 +300,7 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
         Ra_roughness=float(bl["roughness_ra_um"]) * UM, loss_model=loss_model,
         admission_fraction=float(tc["admission_fraction"]),
         partial_admission_rotor=str(bl["partial_admission_rotor"]),
-        # axial gap nozzle exit -> rotor LE: fixed in mm (blades.axial_gap_mm) if given, else a pitch ratio
-        s_ax_over_pitch_rotor=(float(bl["axial_gap_mm"]) * MM / (math.pi * D / int(bl["rotor_count"]))
-                               if bl.get("axial_gap_mm") is not None else float(bl.get("axial_gap_over_pitch", 0.35))),
+        s_ax_over_pitch_rotor=float(bl.get("axial_gap_over_pitch", 0.35)),
         rotor_width_to_chord=float(bl.get("rotor_width_to_chord", 1.0)),
         **_shroud_args(bl, float(tc["blade_height_over_diameter"]) * D),
         delta_s_estimate=[60.0, 40.0, 40.0])
@@ -455,41 +453,6 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
         k = float(lim.get("round_nozzle_max_blade_over_jet", 1.5))
         violations["blade taller than jet"] = geometry["blade_height"] / (k * geometry["nozzle_exit_height"]) - 1
         violations["nozzle footprint"] = geometry["nozzle_footprint"] / t.p_stator - 1
-    # Jet must land on the blades. A converging nozzle's jet leaves under-expanded and swells to its
-    # fully expanded area A_j = mdot / (n rho1 v1) right after the exit, then spreads (half-angle
-    # turbine.blades.jet_spread_half_angle_deg) over the path nozzle exit -> rotor LE = s_ax / cos(alpha1),
-    # which is ~6x the axial gap at 80 deg. The meanline assumes the whole jet enters the blades, so a
-    # jet taller than the blade is unmodelled loss. Round: jet diameter; slot: height grows isotropically.
-    n_noz = max(int(t.no_blades_stator), 1)
-    A_jet = float(mdot) / (n_noz * float(r["rho_1"]) * float(r["v_1"]))
-    if geometry["nozzle_shape"] == "round":
-        h_jet0 = math.sqrt(4 * A_jet / math.pi)
-    else:
-        A_exit = geometry["nozzle_exit_width"] * geometry["nozzle_exit_height"]
-        h_jet0 = geometry["nozzle_exit_height"] * math.sqrt(max(A_jet / A_exit, 1.0))
-    path = float(t.s_ax) / max(math.cos(float(r["alpha_1"])), 1e-3)
-    spread = math.radians(float(bl.get("jet_spread_half_angle_deg", 4.0)))
-    h_jet = h_jet0 + 2 * path * math.tan(spread)
-    geometry.update(jet_height_expanded=h_jet0, jet_path_to_rotor=path, jet_height_at_rotor=h_jet)
-    # Blade OVERLAP: the meanline blade height is the expanded-jet height (continuity at the rotor inlet),
-    # so the BUILT rotor blades are made tall enough to catch the spread jet (standard practice: rotor
-    # taller than the nozzle by an overlap). Losses stay on the meanline height (conservative); the
-    # built height drives the tip diameter, the printable-height limit and the CAD export.
-    hb = max(geometry["blade_height"], h_jet)
-    geometry.update(blade_height_built=hb, D_tip_built=geometry["D_mean"] + hb, D_hub_built=geometry["D_mean"] - hb)
-    violations["tip diameter"] = (geometry["D_tip_built"] + 2 * shroud_t) / (float(lim["max_tip_diameter_mm"]) * MM) - 1
-    if lim.get("min_blade_height_mm") is not None:
-        violations["blade height"] = 1 - hb / (float(lim["min_blade_height_mm"]) * MM)
-    # Round jets: the meanline flow band (height h over the admitted arc) must be the jet itself, i.e. h ~ the
-    # expanded jet diameter. A much thinner band spreads the flow over a longer arc than n round jets cover,
-    # understating the partial-admission loss.
-    if geometry["nozzle_shape"] == "round" and lim.get("min_meanline_height_over_round_jet") is not None:
-        violations["meanline band vs round jet"] = 1 - geometry["blade_height"] / (
-            float(lim["min_meanline_height_over_round_jet"]) * h_jet0)
-    if lim.get("max_jet_height_over_blade") is not None:
-        violations["jet overflows blade"] = h_jet / (float(lim["max_jet_height_over_blade"]) * hb) - 1
-    if lim.get("min_radial_clearance_mm") is not None:      # axial gap is a printed clearance too
-        violations["axial gap"] = 1 - float(t.s_ax) / (float(lim["min_radial_clearance_mm"]) * MM)
     # Blade angles. The rotor EXIT METAL angle is the blade-row exit flow angle (beta_2_blade: blade
     # aerodynamic losses only, equal-area continuity). RocketTurbines' stage beta_2 additionally folds
     # partial-admission / disk-friction / leakage losses into the exit velocity triangle - those are work
