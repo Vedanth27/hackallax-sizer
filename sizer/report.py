@@ -191,10 +191,11 @@ def performance_report(case) -> dict:
         }
     rep["limits"] = {
         "tip_speed_m_s": {"value": g["tip_speed"], "max": float(lim["max_tip_speed_m_s"])},
-        "blade_height_mm": {"value": g["blade_height"] / MM, "min": float(lim["min_blade_height_mm"])},
         "tip_diameter_mm": {"value": g["D_tip"] / MM, "max": float(lim["max_tip_diameter_mm"])},
         "nozzle_throat_min_dim_mm": {"value": g["nozzle_throat_min_dim"] / MM, "min": float(lim["min_nozzle_throat_mm"])},
     }
+    if lim.get("min_blade_height_mm") is not None:
+        rep["limits"]["blade_height_mm"] = {"value": g["blade_height"] / MM, "min": float(lim["min_blade_height_mm"])}
     if lim.get("max_nozzle_angle_deg") is not None:
         rep["limits"]["nozzle_angle_deg"] = {"value": abs(g["alpha1_deg"]), "max": float(lim["max_nozzle_angle_deg"])}
     if lim.get("min_passage_mm") is not None:

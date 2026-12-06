@@ -1,0 +1,7 @@
+wall,station,x_axial_mm,y_circumferential_mm
+wall_left,inlet,-1.245,-1.05299
+wall_left,throat,-0.51405,0.09037
+wall_left,exit,-0.51405,0.09037
+wall_right,inlet,0.81122,-1.41447
+wall_right,throat,0.51405,-0.09037
+wall_right,exit,0.51405,-0.09037

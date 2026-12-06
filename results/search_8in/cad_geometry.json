@@ -1,0 +1,63 @@
+{
+  "units": "mm, deg",
+  "rotor": {
+    "D_tip": 181.4603938023265,
+    "D_hub": 179.43506172917327,
+    "D_mean": 180.44772776574987,
+    "blade_height": 1.012666036576626,
+    "blade_count": 99,
+    "pitch_at_D_mean": 5.726284674154488,
+    "chord": 3.438934474390078,
+    "axial_width": 3.438934474390078,
+    "stagger_y_offset_TE": 0.0,
+    "inlet_metal_angle_beta1_from_axial": 75.77867502563879,
+    "exit_metal_angle_beta2_from_axial": -67.25886872514485,
+    "turning_beta1_minus_beta2": 143.03754375078367,
+    "LE_thickness": 0.8,
+    "TE_thickness": 0.8,
+    "max_thickness": 1.6,
+    "passage_opening_inlet": 0.6067659783197871,
+    "passage_opening_exit": 1.4135996218313527,
+    "passage_narrowest": 0.6067659783197871,
+    "tip_clearance_radial": 0.6,
+    "shroud": {
+      "enabled": true,
+      "ring_thickness_radial": 0.8,
+      "ring_outer_diameter": 183.0603938023265,
+      "ring_axial_width": 3.438934474390078,
+      "seal_teeth": 3,
+      "seal_teeth_spacing_axial": 1.719467237195039,
+      "seal_radial_clearance": 0.6,
+      "casing_bore_over_teeth": 184.26039380232652,
+      "note": "axial gaps shroud-to-casing: use >= 0.6 mm (print floor)"
+    },
+    "partial_admission_rotor": "free",
+    "design_rpm": 13962.539608882646,
+    "rotation": "blades move toward +y (circumferential) in the cascade view"
+  },
+  "nozzles": {
+    "type": "converging",
+    "shape": "slot",
+    "count": 6,
+    "angle_alpha1_from_axial": 80.02937712148176,
+    "throat_width": 1.0438742253887723,
+    "throat_height_radial": 1.012666036576626,
+    "exit_width": 1.0438742253887723,
+    "exit_height_radial": 1.012666036576626,
+    "area_ratio_exit_over_throat": 1.0,
+    "converging_length_along_axis": 1.2526490704665267,
+    "diverging_length_along_axis": 0.0,
+    "total_throat_area_mm2": 6.342575847053662,
+    "radius_of_nozzle_centreline": 90.22386388287494,
+    "admission_arc": 40.54002211703756,
+    "nozzle_centre_angles_in_arc": [
+      -16.891675882098983,
+      -10.13500552925939,
+      -3.378335176419796,
+      3.378335176419796,
+      10.135005529259388,
+      16.891675882098983
+    ],
+    "axial_gap_nozzle_exit_to_rotor_LE": 2.519565256627975
+  }
+}

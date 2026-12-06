@@ -269,7 +269,8 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
         gross = {
             "tip speed": math.pi * (D + h_est) * rpm / 60.0 / float(lim["max_tip_speed_m_s"]) - 1,
             "tip diameter": (D + h_est) / (float(lim["max_tip_diameter_mm"]) * MM) - 1,
-            "blade height": 1 - h_est / (float(lim["min_blade_height_mm"]) * MM),
+            "blade height": (1 - h_est / (float(lim["min_blade_height_mm"]) * MM)
+                             if lim.get("min_blade_height_mm") is not None else -1.0),
             "nozzle throat": 1 - throat_est / (float(lim["min_nozzle_throat_mm"]) * MM),
         }
         worst = max(gross, key=gross.get)
@@ -416,7 +417,8 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
     shroud_t = float(sh.get("thickness_mm", 0.8)) * MM if sh.get("enabled") else 0.0
     violations = {
         "tip speed": geometry["tip_speed"] / float(lim["max_tip_speed_m_s"]) - 1,
-        "blade height": 1 - geometry["blade_height"] / (float(lim["min_blade_height_mm"]) * MM),
+        "blade height": (1 - geometry["blade_height"] / (float(lim["min_blade_height_mm"]) * MM)
+                         if lim.get("min_blade_height_mm") is not None else -1.0),   # null = no limit
         "tip diameter": (geometry["D_tip"] + 2 * shroud_t) / (float(lim["max_tip_diameter_mm"]) * MM) - 1,
         # smallest throat dimension of the nozzle the meanline actually implies (slot width / hole diameter)
         "nozzle throat": 1 - geometry["nozzle_throat_min_dim"] / (float(lim["min_nozzle_throat_mm"]) * MM),

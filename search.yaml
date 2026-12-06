@@ -35,14 +35,14 @@ parameters:
   # turbine.design_point_time_s:           {min: 0, max: 30}    # FROZEN: regulated flow is ~steady, barely matters
 
   # --- rotor size / flow path ---------------------------------------------
-  turbine.mean_diameter_mm:                {min: 30, max: 200}
-  turbine.blade_height_over_diameter:      {min: 0.01, max: 0.35}
+  turbine.mean_diameter_mm:                {min: 30, max: 210}
+  turbine.blade_height_over_diameter:      {min: 0.002, max: 0.35}
   turbine.admission_fraction:              {min: 0.02, max: 1.0}
   turbine.nozzle_count:                    {min: 1, max: 12, integer: true}
 
   # --- blading -------------------------------------------------------------
-  turbine.blades.rotor_count:              {min: 8, max: 150, integer: true}
-  turbine.blades.chord_over_pitch_rotor:   {min: 1.0, max: 4.0}     # shorter chord: less loss, narrower rotor
+  turbine.blades.rotor_count:              {min: 8, max: 250, integer: true}
+  turbine.blades.chord_over_pitch_rotor:   {min: 0.6, max: 4.0}     # shorter chord: less loss, narrower rotor
   # FROZEN (good designs found across ~95% of each range in the 6900-design search; uncomment to free):
   # turbine.blades.chord_over_pitch_stator: {min: 0.8, max: 3.5}
   # turbine.blades.axial_gap_over_pitch:   {min: 0.15, max: 1.0}
