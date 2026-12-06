@@ -150,11 +150,12 @@ def nozzle_geometry(cfg: dict, A_total: float, h_stator: float, eps: float, alph
                 nozzle_footprint=w_e / max(math.cos(alpha1), 1e-3), nozzle_pitch=pitch)
 
 
-def _infeasible(msg: str, rpm: float, state: dict, u: float, c0: float) -> TurbineDesign:
+def _infeasible(msg: str, rpm: float, state: dict, u: float, c0: float, violation: float | None = None) -> TurbineDesign:
     return TurbineDesign(feasible=False, message=msg, rpm=rpm, shaft_power=0.0, mdot=state["mdot"],
                          p_t0=state["p_t0"], T_t0=state["T_t0"], eta_ts=0.0, eta_tt=0.0, u=u,
                          velocity_ratio=u / c0 if c0 else 0.0, v1=0.0, alpha1=0.0,
-                         geometry={"violation": 1.0})
+                         geometry={"violation": 1.0 if violation is None else violation,
+                                   "precheck": violation is not None})
 
 
 class DesignTimeout(RuntimeError):
@@ -239,7 +240,8 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
         }
         worst = max(gross, key=gross.get)
         if gross[worst] > 0.5:
-            return _infeasible(f"pre-check: {worst} far outside limit ({gross[worst]:+.0%})", rpm, state, u, c0)
+            return _infeasible(f"pre-check: {worst} far outside limit ({gross[worst]:+.0%})", rpm, state, u, c0,
+                               violation=float(sum(max(v, 0.0) for v in gross.values())))
 
     fixed = dict(
         gas=gas, flow_coefficient=phi, reaction_isentropic_tt=float(tc["reaction"]),
@@ -383,13 +385,33 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
         k = float(lim.get("round_nozzle_max_blade_over_jet", 1.5))
         violations["blade taller than jet"] = geometry["blade_height"] / (k * geometry["nozzle_exit_height"]) - 1
         violations["nozzle footprint"] = geometry["nozzle_footprint"] / t.p_stator - 1
-    # True impulse blading: rotor exit metal angle = -inlet angle (symmetric blade).
-    asym = abs(math.degrees(float(r["beta_1"]) + float(r["beta_2"])))
+    # Blade angles (reported; the old symmetric-angle check is replaced by the impulse limits below).
     geometry.update(beta1_deg=math.degrees(float(r["beta_1"])), beta2_deg=math.degrees(float(r["beta_2"])),
-                    blade_asymmetry_deg=asym)
-    if lim.get("max_blade_angle_asymmetry_deg") is not None:
-        # normalised so 1.0 = 30 deg beyond the tolerance
-        violations["blade symmetry"] = (asym - float(lim["max_blade_angle_asymmetry_deg"])) / 30.0
+                    blade_asymmetry_deg=abs(math.degrees(float(r["beta_1"]) + float(r["beta_2"]))))
+
+    # Printability (SLS): rotor passage opening normal to the flow. RocketTurbines blade thicknesses are
+    # circumferential and t_LE = t_TE, so the opening is (pitch - t) * cos(beta) at inlet and exit.
+    t_edge = float(t.t_TE_rotor)
+    o_in = (t.p_rotor - t_edge) * math.cos(float(r["beta_1"]))
+    o_out = (t.p_rotor - t_edge) * math.cos(float(r["beta_2"]))
+    geometry.update(rotor_passage_inlet=o_in, rotor_passage_exit=o_out, rotor_passage_min=min(o_in, o_out))
+    if lim.get("min_passage_mm") is not None:
+        violations["rotor passage"] = 1 - geometry["rotor_passage_min"] / (float(lim["min_passage_mm"]) * MM)
+    if lim.get("min_wall_mm") is not None:
+        thinnest = min(float(bl["trailing_edge_stator_mm"]), float(bl["trailing_edge_rotor_mm"]))
+        violations["blade wall"] = 1 - thinnest / float(lim["min_wall_mm"])
+
+    # Impulse stage: no static pressure drop across the rotor, relative flow does not accelerate.
+    # (The enthalpy reaction R_h is negative for any lossy impulse rotor - dissipation heats the flow at
+    # constant pressure - so it is NOT used as the impulse criterion.)
+    p1, p2 = float(r["p_1"]), float(r["p_2"])
+    R_p = (p1 - p2) / (float(r["p_t0"]) - p2)
+    w_ratio = float(r["w_2"]) / float(r["w_1"])
+    geometry.update(pressure_reaction=R_p, relative_velocity_ratio=w_ratio)
+    if lim.get("max_abs_pressure_reaction") is not None:
+        violations["reaction"] = abs(R_p) / float(lim["max_abs_pressure_reaction"]) - 1
+    if lim.get("max_relative_velocity_ratio") is not None:
+        violations["w2/w1"] = w_ratio / float(lim["max_relative_velocity_ratio"]) - 1
     if lim.get("max_nozzle_angle_deg") is not None:
         violations["nozzle angle"] = abs(geometry["alpha1_deg"]) / float(lim["max_nozzle_angle_deg"]) - 1
     problems = [f"{k} limit ({v:+.1%})" for k, v in violations.items() if v > 1e-3]   # 0.1% tolerance

@@ -208,23 +208,32 @@ def decode(params: list[Param], x) -> dict:
     return {p.key: p.decode(v) for p, v in zip(params, x)}
 
 
+FAILED_SCORE = 1e3                       # RocketTurbines could not size it (or it crashed / timed out)
+
+
 def score_design(cfg: dict, values: dict, trace: FluidsTrace, time_limit_s: float | None = None) -> float:
-    """Negative (penalised) objective energy [J]; 0 for designs that can't be built.
+    """Score to MINIMISE.
+        feasible design    -> -energy [J]        (always < 0)
+        breaks a limit     -> +total violation   (always > 0: can never beat a feasible design, but
+                                                  still tells the optimiser which way is less bad)
+        cannot be sized    -> FAILED_SCORE
     time_limit_s caps the turbine solve (designs that need longer are treated as failed)."""
     case_cfg = with_overrides(cfg, values)
     try:
         design = turbine.design_turbine(case_cfg, trace, time_limit_s=time_limit_s)
         if design.shaft_power <= 0:
-            return 0.0
+            if design.geometry.get("precheck"):        # far outside a limit: score by how far
+                return 1.0 + float(design.geometry["violation"])
+            return FAILED_SCORE
         shaft = turbine.build_shaft_model(case_cfg, trace, design)
         energy = objective_energy(turbine_energy_metrics(shaft), case_cfg["turbine"].get("objective", "design_rpm"))
     except ImportError:
         raise                            # missing package = broken environment, not a bad design
     except Exception:  # noqa: BLE001 - a crashing design is just a bad design
-        return 0.0
-    v = design.geometry.get("violation", 0.0)
-    # Step + slope: any real violation costs >= 20%, so the optimum can't creep past a limit.
-    return -energy if design.feasible else -energy / (1.25 + 10.0 * v)
+        return FAILED_SCORE
+    if design.feasible:
+        return -energy
+    return 1.0 + float(design.geometry.get("violation", 1.0))   # rejected
 
 
 def _score_worker(x: np.ndarray) -> float:
@@ -272,9 +281,10 @@ def run_search(cfg: dict, search_cfg: dict, out_dir: Path) -> tuple[list[dict], 
         t_opt = time.time()
 
         def callback(xk, convergence=0.0):
-            best = -min(s for _, s in mapper.log) / 1e3 if mapper.log else 0.0
+            feas = [s for _, s in mapper.log if s < 0]
+            best = -min(feas) / 1e3 if feas else float("nan")
             bar.update(1)
-            bar.set_postfix(best_kJ=f"{best:.2f}", evals=len(mapper.log), conv=f"{convergence:.2f}")
+            bar.set_postfix(best_feasible_kJ=f"{best:.2f}", feasible=len(feas), evals=len(mapper.log))
             return (time.time() - t_start) > time_limit
 
         res = differential_evolution(
@@ -289,24 +299,35 @@ def run_search(cfg: dict, search_cfg: dict, out_dir: Path) -> tuple[list[dict], 
     print(f"  {n_eval} designs evaluated in {dt_opt:.0f} s ({n_eval / dt_opt:.0f}/s); stop: {res.message}")
 
     # Every evaluation, best first -> search.csv
-    rows = [{**decode(params, x), "score_kJ": -s / 1e3} for x, s in sorted(mapper.log, key=lambda e: e[1])]
+    rows = [{**decode(params, x), "feasible": s < 0, "energy_kJ": -s / 1e3 if s < 0 else 0.0,
+             "violation": 0.0 if s < 0 else (s - 1.0 if s < FAILED_SCORE else float("nan"))}
+            for x, s in sorted(mapper.log, key=lambda e: e[1])]
     out_dir.mkdir(parents=True, exist_ok=True)
     with open(out_dir / "search.csv", "w", newline="", encoding="utf-8") as fh:
         writer = csv.DictWriter(fh, fieldnames=list(rows[0]))
         writer.writeheader()
         writer.writerows(rows)
 
-    # Re-run the best design with an exact blowdown at its own blowdown-side values.
-    best_vals = decode(params, res.x)
-    best_cfg = with_overrides(cfg, best_vals)
-    if all(best_vals[p.key] in p.grid() for p in outer):
-        trace = grid.get(best_vals)
-    else:
-        print("Re-running the best design with an exact blowdown:")
-        trace = run_blowdown(best_cfg, progress=True)
-    case = run_case_with_trace(best_cfg, trace)
-    print(f"  best design: {-res.fun / 1e3:.3f} kJ in the search -> {case.score_j / 1e3:.3f} kJ with exact "
-          f"blowdown ({'feasible' if case.design.feasible else case.design.message})")
+    # Best design = best FEASIBLE one, confirmed with an exact blowdown at its own blowdown-side values
+    # (the search interpolated between grid blowdowns). If it fails there, try the next best.
+    feasible = sorted([(sc, x) for x, sc in mapper.log if sc < 0], key=lambda e: e[0])
+    print(f"  {len(feasible)} of {n_eval} designs met every limit")
+    case = None
+    for rank, (sc, x) in enumerate(feasible[:10], 1):
+        vals = decode(params, x)
+        cand_cfg = with_overrides(cfg, vals)
+        if all(vals[p.key] in p.grid() for p in outer):
+            trace = grid.get(vals)
+        else:
+            print(f"Checking candidate #{rank} ({-sc / 1e3:.3f} kJ) with an exact blowdown:")
+            trace = run_blowdown(cand_cfg, progress=True)
+        cand = run_case_with_trace(cand_cfg, trace)
+        if cand.design.feasible:
+            case = cand
+            print(f"  best design: {-sc / 1e3:.3f} kJ in the search -> {cand.score_j / 1e3:.3f} kJ exact (feasible)")
+            break
+        print(f"  candidate #{rank} breaks a limit with the exact blowdown ({cand.design.message}); next")
     print(f"Search total: {time.time() - t_start:.0f} s")
-    (out_dir / "best_config.yaml").write_text(yaml.safe_dump(best_cfg, sort_keys=False), encoding="utf-8")
-    return rows, case                    # may be infeasible: run.py reports it as such
+    if case is not None:
+        (out_dir / "best_config.yaml").write_text(yaml.safe_dump(case.cfg, sort_keys=False), encoding="utf-8")
+    return rows, case                    # None if no design met every limit

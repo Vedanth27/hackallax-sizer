@@ -78,11 +78,12 @@ def main() -> None:
             search_cfg = yaml.safe_load(fh)
         _, best = run_search(cfg, search_cfg, out_dir)
         print(f"Every evaluated design (best first) -> {out_dir / 'search.csv'}")
+        if best is None:
+            print("\nNo design met every limit, so there is no best design. Widen the search.yaml "
+                  "ranges or relax turbine.limits, then search again.")
+            return
         case = best
-        if not case.design.feasible:
-            print("\nWARNING: no design met every limit. Showing the least-bad design found, which is "
-                  f"INFEASIBLE: {case.design.message}")
-        print("\n=== Best design ===")
+        print("\n=== Best design (meets every limit) ===")
         for k in search_cfg["parameters"]:
             print(f"  {k:<40} {get_path(case.cfg, k)}")
         print(f"Full config of best design -> {out_dir / 'best_config.yaml'}"
@@ -116,6 +117,8 @@ def main() -> None:
                 from sizer.turbine.blading import plot_blading
                 plot_blading(case.design, out_dir / "blades.png")
                 files.append(out_dir / "blades.png")
+                from sizer.turbine.blading import export_cad
+                files += export_cad(case.design, out_dir)
             bar.update()
     print("\n" + text)
     print(f"\nOutputs in {out_dir}: performance.txt/.json, summary.json, " + ", ".join(Path(f).name for f in files))

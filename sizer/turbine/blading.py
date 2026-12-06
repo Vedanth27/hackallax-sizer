@@ -49,34 +49,134 @@ def blade_geometry(design: TurbineDesign) -> dict:
     )
 
 
-def _bezier(p0, p1, p2, n=80):
+def rotor_camber(width: float, chord: float, beta1: float, beta2: float, n: int = 120):
+    """Rotor camber line (x axial, y circumferential), LE at (0, 0), as a cubic Bezier that matches
+    ALL of: inlet metal angle beta1, exit metal angle beta2 (from axial), axial width and chord.
+    The TE sits at (width, +-sqrt(chord^2 - width^2)); the sign follows the mean blade direction."""
+    stagger_y = math.sqrt(max(chord**2 - width**2, 0.0))
+    sign = 1.0 if (math.tan(beta1) + math.tan(beta2)) >= 0 else -1.0
+    p0, p3 = np.array([0.0, 0.0]), np.array([width, sign * stagger_y])
+    d = chord / 3.0
+    p1 = p0 + d * np.array([math.cos(beta1), math.sin(beta1)])
+    p2 = p3 - d * np.array([math.cos(beta2), math.sin(beta2)])
     s = np.linspace(0, 1, n)[:, None]
-    return (1 - s) ** 2 * p0 + 2 * (1 - s) * s * p1 + s**2 * p2, s[:, 0]
+    pts = (1 - s) ** 3 * p0 + 3 * (1 - s) ** 2 * s * p1 + 3 * (1 - s) * s**2 * p2 + s**3 * p3
+    return pts, s[:, 0]
 
 
-def rotor_profile(width: float, pitch: float, beta1: float, beta2: float, t_edge: float) -> np.ndarray:
-    """Closed rotor blade outline (x axial, y circumferential), LE at x=0."""
-    p0 = np.array([0.0, 0.0])
-    # TE circumferential offset so a straight-ish camber honours both metal angles.
-    y2 = width * 0.5 * (math.tan(beta1) + math.tan(beta2))
-    p2 = np.array([width, y2])
-    # Control point: intersection of the LE and TE tangent lines.
-    tb1, tb2 = math.tan(beta1), math.tan(beta2)
-    if abs(tb1 - tb2) < 1e-6:
-        p1 = 0.5 * (p0 + p2)
-    else:
-        x1 = (y2 - tb2 * width) / (tb1 - tb2)
-        p1 = np.array([x1, tb1 * x1])
-    camber, s = _bezier(p0, p1, p2)
+def rotor_thickness(s: np.ndarray, pitch: float, t_edge: float) -> np.ndarray:
+    """Thickness distribution along the camber: t_edge at LE/TE, max at mid-chord of
+    min(2*t_edge, 0.35*pitch) (never thinner than t_edge)."""
+    t_max = max(t_edge, min(2 * t_edge, 0.35 * pitch))
+    return t_edge + (t_max - t_edge) * np.sin(np.pi * s) ** 1.2
+
+
+def rotor_profile(width: float, pitch: float, beta1: float, beta2: float, t_edge: float,
+                  chord: float | None = None) -> np.ndarray:
+    """Closed rotor blade outline (x axial, y circumferential), LE at x=0. Thickness is applied
+    normal to the camber; ends are flat with thickness t_edge."""
+    camber, s = rotor_camber(width, chord if chord else width, beta1, beta2)
     d = np.gradient(camber, axis=0)
     normal = np.column_stack([-d[:, 1], d[:, 0]])
     normal /= np.linalg.norm(normal, axis=1, keepdims=True)
-    # Impulse thickness: passage width ~ pitch*cos(beta1) everywhere -> max (circumferential) thickness at mid-chord.
-    t_max = np.clip(pitch * (1 - math.cos(0.5 * (abs(beta1) + abs(beta2)))), 2 * t_edge, 0.85 * pitch)
-    thick = t_edge + (t_max - t_edge) * np.sin(np.pi * s) ** 1.2
+    thick = rotor_thickness(s, pitch, t_edge)
     upper = camber + normal * thick[:, None] / 2
     lower = camber - normal * thick[:, None] / 2
     return np.vstack([upper, lower[::-1], upper[:1]])
+
+
+def nozzle_profile(bg: dict) -> dict:
+    """Nozzle passage walls in the blade-to-blade plane (x axial, y circumferential), exit-centre
+    at (0, 0), axis inclined at alpha1 from axial. Returns both walls (mm-free, metres)."""
+    a1 = bg["alpha1"]
+    axis_dir = np.array([math.cos(a1), math.sin(a1)])
+    perp = np.array([-math.sin(a1), math.cos(a1)])
+    dt, de, Ldiv = bg["nozzle_throat_d"], bg["nozzle_exit_d"], bg["nozzle_diverging_length"]
+    Lconv = max(1.2 * dt, 0.5 * de)
+    exit_c = np.zeros(2)
+    throat_c = exit_c - axis_dir * Ldiv
+    inlet_c = throat_c - axis_dir * Lconv
+    walls = {}
+    for name, sgn in (("wall_left", 1), ("wall_right", -1)):
+        walls[name] = np.array([inlet_c + sgn * perp * dt, throat_c + sgn * perp * dt / 2,
+                                exit_c + sgn * perp * de / 2])
+    return dict(**walls, inlet_center=inlet_c, throat_center=throat_c, exit_center=exit_c,
+                converging_length=Lconv, diverging_length=Ldiv)
+
+
+def export_cad(design: TurbineDesign, out_dir: Path) -> list[Path]:
+    """CAD hand-off files (all lengths mm, angles deg):
+      cad_geometry.json        every dimension needed to model rotor + nozzle block
+      rotor_blade_profile.csv  closed rotor section outline at the mean diameter (x axial, y circumferential)
+      rotor_camber_line.csv    rotor camber line
+      nozzle_profile.csv       nozzle passage walls in the blade-to-blade plane
+    See docs/CAD_REFERENCE.md for definitions and conventions."""
+    import csv
+    import json
+    bg = blade_geometry(design)
+    g, t = design.geometry, design.raw
+    mm = 1e3
+    out_dir.mkdir(parents=True, exist_ok=True)
+    camber, _ = rotor_camber(bg["rotor_width"], bg["rotor_chord"], bg["beta1"], bg["beta2"])
+    prof = rotor_profile(bg["rotor_width"], bg["rotor_pitch"], bg["beta1"], bg["beta2"], bg["t_TE_rotor"],
+                         chord=bg["rotor_chord"])
+    noz = nozzle_profile(bg)
+    files = []
+
+    def write(name, header, rows):
+        path = out_dir / name
+        with open(path, "w", newline="", encoding="utf-8") as fh:
+            w = csv.writer(fh)
+            w.writerow(header)
+            w.writerows(rows)
+        files.append(path)
+
+    write("rotor_blade_profile.csv", ["x_axial_mm", "y_circumferential_mm"], np.round(prof * mm, 5).tolist())
+    write("rotor_camber_line.csv", ["x_axial_mm", "y_circumferential_mm"], np.round(camber * mm, 5).tolist())
+    rows = []
+    for wall in ("wall_left", "wall_right"):
+        for label, pt in zip(("inlet", "throat", "exit"), noz[wall]):
+            rows.append([wall, label, round(pt[0] * mm, 5), round(pt[1] * mm, 5)])
+    write("nozzle_profile.csv", ["wall", "station", "x_axial_mm", "y_circumferential_mm"], rows)
+
+    adm_deg = 360.0 * bg["admission"]
+    n_s = bg["n_stator"]
+    centres = [(-adm_deg / 2 + (k + 0.5) * adm_deg / n_s) for k in range(n_s)]
+    cad = {
+        "units": "mm, deg",
+        "rotor": {
+            "D_tip": bg["D_tip"] * mm, "D_hub": bg["D_hub"] * mm, "D_mean": bg["D_mean"] * mm,
+            "blade_height": bg["blade_height"] * mm, "blade_count": bg["n_rotor"],
+            "pitch_at_D_mean": bg["rotor_pitch"] * mm, "chord": bg["rotor_chord"] * mm,
+            "axial_width": bg["rotor_width"] * mm, "stagger_y_offset_TE": float(camber[-1, 1] * mm),
+            "inlet_metal_angle_beta1_from_axial": math.degrees(bg["beta1"]),
+            "exit_metal_angle_beta2_from_axial": math.degrees(bg["beta2"]),
+            "turning_beta1_minus_beta2": math.degrees(bg["beta1"] - bg["beta2"]),
+            "LE_thickness": bg["t_TE_rotor"] * mm, "TE_thickness": bg["t_TE_rotor"] * mm,
+            "max_thickness": float(rotor_thickness(np.array([0.5]), bg["rotor_pitch"], bg["t_TE_rotor"])[0] * mm),
+            "passage_opening_inlet": g["rotor_passage_inlet"] * mm, "passage_opening_exit": g["rotor_passage_exit"] * mm,
+            "tip_clearance_radial": t.s_r * mm, "shroud": "none (open tip)",
+            "partial_admission_rotor": str(t.partial_admission_rotor),
+            "design_rpm": design.rpm, "rotation": "blades move toward +y (circumferential) in the cascade view",
+        },
+        "nozzles": {
+            "type": g.get("nozzle_type", "cd"), "shape": g["nozzle_shape"], "count": n_s,
+            "angle_alpha1_from_axial": math.degrees(bg["alpha1"]),
+            "throat_width": g["nozzle_throat_width"] * mm, "throat_height_radial": g["nozzle_throat_height"] * mm,
+            "exit_width": g["nozzle_exit_width"] * mm, "exit_height_radial": g["nozzle_exit_height"] * mm,
+            "area_ratio_exit_over_throat": g["nozzle_area_ratio"],
+            "converging_length_along_axis": noz["converging_length"] * mm,
+            "diverging_length_along_axis": noz["diverging_length"] * mm,
+            "total_throat_area_mm2": design.geometry["nozzle_throat_area"] * mm**2,
+            "radius_of_nozzle_centreline": bg["D_mean"] / 2 * mm,
+            "admission_arc": adm_deg, "nozzle_centre_angles_in_arc": centres,
+            "axial_gap_nozzle_exit_to_rotor_LE": bg["axial_gap"] * mm,
+        },
+    }
+    path = out_dir / "cad_geometry.json"
+    path.write_text(json.dumps(cad, indent=2), encoding="utf-8")
+    files.append(path)
+    return files
 
 
 def plot_blading(design: TurbineDesign, path: Path, n_rotor_pitches: int | None = None) -> dict:
@@ -137,7 +237,7 @@ def plot_blading(design: TurbineDesign, path: Path, n_rotor_pitches: int | None 
     ax_c.plot([0, 0], [min(max(arc_hi, y_lo), y_hi), y_hi], color=MUTED, lw=3)
 
     # Rotor blades.
-    prof = rotor_profile(W / mm, p_r / mm, bg["beta1"], bg["beta2"], bg["t_TE_rotor"]) * mm
+    prof = rotor_profile(W / mm, p_r / mm, bg["beta1"], bg["beta2"], bg["t_TE_rotor"], chord=bg["rotor_chord"]) * mm
     prof[:, 0] += gap
     k0 = int(math.floor((y_lo - prof[:, 1].max()) / p_r))
     k1 = int(math.ceil((y_hi - prof[:, 1].min()) / p_r))

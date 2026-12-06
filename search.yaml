@@ -60,7 +60,7 @@ parameters:
   # are in config.yaml -> turbine.limits.
 
 optimizer:
-  time_limit_s: 900           # hard wall-clock budget for the whole search (blowdowns + optimiser)
+  time_limit_s: 1500           # hard wall-clock budget for the whole search (blowdowns + optimiser)
   eval_time_limit_s: 0.8      # hard cap per design evaluation; designs needing longer count as failed
   popsize: 6                  # population = popsize x number of parameters (9 -> 54 designs/gen)
   maxiter: 400                # generations (the time limit usually stops it first)

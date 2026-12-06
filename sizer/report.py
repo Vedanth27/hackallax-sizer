@@ -112,21 +112,44 @@ def performance_report(case) -> dict:
     rep["stations"]["0 nozzle inlet"]["T_t_K"] = float(r["T_t0"])
     rep["stations"]["0 nozzle inlet"]["p_t_bar"] = float(r["p_t0"]) / 1e5
 
-    rep["losses"] = {
-        "stator_aero_zeta": lm.get("zeta_aerodynamic_stator"),
-        "rotor_aero_zeta": lm.get("zeta_aerodynamic_rotor"),
-        "rotor_clearance_zeta": lm.get("zeta_clearance_rotor"),
-        "partial_admission_zeta": lm.get("zeta_admission"),
-        "disk_friction_zeta": lm.get("zeta_disk_friction"),
-        "rotor_additional_total_zeta": lm.get("zeta_rotor_additional"),
-        "stator_profile_zeta": lm.get("zeta_p_stator"), "stator_secondary_zeta": lm.get("zeta_rest_stator"),
-        "rotor_profile_zeta": lm.get("zeta_p_rotor"), "rotor_secondary_zeta": lm.get("zeta_rest_rotor"),
-        "dh_loss_stator_kJ_kg": lm.get("delta_h_loss_stator", 0) / 1e3,
-        "dh_loss_rotor_kJ_kg": lm.get("delta_h_loss_rotor", 0) / 1e3,
-        "dh_loss_rotor_additional_kJ_kg": lm.get("delta_h_loss_rotor_additional", 0) / 1e3,
-        "dh_leaving_kJ_kg": 0.5 * float(r["v_2"]) ** 2 / 1e3,
-    }
-    rep["losses"] = {k: _f(v) for k, v in rep["losses"].items() if v is not None}
+    # Exact energy balance from the station states (kJ/kg). For an impulse stage (p1 = p2 = ambient):
+    #   dh_is(real) = under-expansion + stator (h1 - h1s) + rotor (h2 - h1) + leaving (v2^2/2) + work
+    # Rotor dissipation h2 - h1 = (w1^2 - w2^2)/2 is the loss model's static rotor loss (RocketTurbines
+    # delta_h_loss_rotor_sum_static); it is split below in proportion to the rotor zeta terms.
+    # (RocketTurbines' delta_h_loss_rotor / _additional are relative-total-based measures and do NOT
+    #  add up to the static enthalpy rise - listing them made the old balance miss by several kJ/kg.)
+    k = 1e-3
+    h_t0, h1, h1s, h2 = float(r["h_t0"]), float(r["h_1"]), float(r["h_1_ideal"]), float(r["h_2"])
+    dh_meanline = h_t0 - h1s
+    under = dh_is - dh_meanline if g.get("nozzle_type") == "converging" else 0.0
+    rotor = h2 - h1
+    work = d.shaft_power / d.mdot
+    leaving = 0.5 * float(r["v_2"]) ** 2
+    zr = {"aerodynamic (profile + secondary)": lm.get("zeta_aerodynamic_rotor", 0.0),
+          "tip clearance": lm.get("zeta_clearance_rotor", 0.0),
+          "partial admission": lm.get("zeta_admission", 0.0),
+          "disk friction": lm.get("zeta_disk_friction", 0.0)}
+    zsum = sum(zr.values()) or 1.0
+    bal = {"available dh_is (real gas)": dh_is * k}
+    if g.get("nozzle_type") == "converging":
+        bal["- nozzle under-expansion"] = under * k
+    bal["- stator loss (h1 - h1s)"] = (h1 - h1s) * k
+    bal["- rotor dissipation (h2 - h1)"] = rotor * k
+    for name, z in zr.items():
+        bal[f"    of which {name} (zeta split)"] = rotor * z / zsum * k
+    bal["- leaving loss (v2^2/2)"] = leaving * k
+    bal["= shaft work"] = work * k
+    bal["closure residual (should be ~0)"] = (dh_is - under - (h1 - h1s) - rotor - leaving - work) * k
+    rep["energy_balance_kJ_kg"] = bal
+    rep["loss_coefficients"] = {kk: _f(v) for kk, v in {
+        "stator_aero_zeta": lm.get("zeta_aerodynamic_stator"), "rotor_aero_zeta": lm.get("zeta_aerodynamic_rotor"),
+        "rotor_clearance_zeta": lm.get("zeta_clearance_rotor"), "partial_admission_zeta": lm.get("zeta_admission"),
+        "disk_friction_zeta": lm.get("zeta_disk_friction"), "stator_profile_zeta": lm.get("zeta_p_stator"),
+        "stator_secondary_zeta": lm.get("zeta_rest_stator"), "rotor_profile_zeta": lm.get("zeta_p_rotor"),
+        "rotor_secondary_zeta": lm.get("zeta_rest_rotor"),
+        "rotor_velocity_coefficient_w2/w1": g.get("relative_velocity_ratio"),
+        "pressure_reaction_R_p": g.get("pressure_reaction"),
+        "enthalpy_reaction_R_h (negative = rotor dissipation)": float(r["R_h_tt"])}.items() if v is not None}
 
     from sizer.turbine.blading import blade_geometry
     bg = blade_geometry(d)
@@ -137,7 +160,9 @@ def performance_report(case) -> dict:
         "rotor_chord": g["rotor_chord"] / MM, "rotor_axial_width": g["rotor_width"] / MM,
         "rotor_inlet_metal_angle_deg": math.degrees(bg["beta1"]),
         "rotor_exit_metal_angle_deg": math.degrees(bg["beta2"]),
-        "rotor_turning_deg": math.degrees(abs(bg["beta1"]) + abs(bg["beta2"])),
+        "rotor_turning_deg (beta1 - beta2)": math.degrees(bg["beta1"] - bg["beta2"]),
+        "rotor_passage_inlet (pitch-t)cos(b1)": g["rotor_passage_inlet"] / MM,
+        "rotor_passage_exit (pitch-t)cos(b2)": g["rotor_passage_exit"] / MM,
         "axial_gap_stator_rotor": g["axial_gap"] / MM,
         "nozzles": int(d.raw.no_blades_stator), "nozzle_pitch": g["stator_pitch"] / MM,
         "nozzle_angle_from_axial_deg": g["alpha1_deg"],
@@ -170,9 +195,18 @@ def performance_report(case) -> dict:
     }
     if lim.get("max_nozzle_angle_deg") is not None:
         rep["limits"]["nozzle_angle_deg"] = {"value": abs(g["alpha1_deg"]), "max": float(lim["max_nozzle_angle_deg"])}
-    if lim.get("max_blade_angle_asymmetry_deg") is not None:
-        rep["limits"]["blade_asymmetry_|b1+b2|_deg"] = {"value": g["blade_asymmetry_deg"],
-                                                        "max": float(lim["max_blade_angle_asymmetry_deg"])}
+    if lim.get("min_passage_mm") is not None:
+        rep["limits"]["rotor_passage_mm"] = {"value": g["rotor_passage_min"] / MM, "min": float(lim["min_passage_mm"])}
+    if lim.get("min_wall_mm") is not None:
+        bl = cfg["turbine"]["blades"]
+        rep["limits"]["blade_edge_mm"] = {"value": min(float(bl["trailing_edge_stator_mm"]),
+                                                       float(bl["trailing_edge_rotor_mm"])),
+                                          "min": float(lim["min_wall_mm"])}
+    if lim.get("max_abs_pressure_reaction") is not None:
+        rep["limits"]["|pressure_reaction|"] = {"value": abs(g["pressure_reaction"]),
+                                                "max": float(lim["max_abs_pressure_reaction"])}
+    if lim.get("max_relative_velocity_ratio") is not None:
+        rep["limits"]["w2/w1"] = {"value": g["relative_velocity_ratio"], "max": float(lim["max_relative_velocity_ratio"])}
     for v in rep["limits"].values():
         v["ok"] = v["value"] <= v["max"] if "max" in v else v["value"] >= v["min"]
     return _clean(rep)
@@ -197,7 +231,8 @@ def format_report(rep: dict) -> str:
     lines = [f"=== Turbine performance report ===",
              f"feasible: {rep['feasible']}  ({rep['message']})",
              f"objective ({rep['objective']}): {rep['objective_energy_kJ']:.3f} kJ"]
-    for section in ("operating_point", "efficiency", "converging_nozzle", "geometry_mm", "losses", "run"):
+    for section in ("operating_point", "efficiency", "converging_nozzle", "energy_balance_kJ_kg",
+                    "loss_coefficients", "geometry_mm", "run"):
         if section not in rep:
             continue
         lines.append(f"\n--- {section} ---")

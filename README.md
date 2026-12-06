@@ -74,6 +74,7 @@ A single run also writes:
 - `performance.txt` / `performance.json`: the full performance report (operating point, efficiencies, station 0/1/2 thermodynamics, Traupel loss breakdown, geometry including the C-D nozzle, run-integrated energies, torque-speed lines, limit checks);
 - `blades.png`: stator nozzle + rotor blade drawing (cascade at mean diameter, front view, meridional view, velocity triangles);
 - `case.png`: blowdown, shaft power and map plots.
+- `cad_geometry.json`, `rotor_blade_profile.csv`, `rotor_camber_line.csv`, `nozzle_profile.csv`: CAD hand-off files. **See [docs/CAD_REFERENCE.md](docs/CAD_REFERENCE.md)** for definitions and how to model the rotor and nozzle.
 
 The **generator side** reads those files and chooses the gear ratio, generator and load. See [sizer/drivetrain/README.md](sizer/drivetrain/README.md).
 
