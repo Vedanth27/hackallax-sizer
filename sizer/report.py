@@ -206,8 +206,13 @@ def performance_report(case) -> dict:
         rep["limits"]["blade_edge_mm"] = {"value": min(float(bl["trailing_edge_stator_mm"]),
                                                        float(bl["trailing_edge_rotor_mm"])),
                                           "min": float(lim["min_wall_mm"])}
+    if lim.get("min_shroud_hoop_safety_factor") is not None and "shroud_hoop_safety_factor" in g:
+        rep["limits"]["shroud_hoop_SF"] = {"value": g["shroud_hoop_safety_factor"],
+                                           "min": float(lim["min_shroud_hoop_safety_factor"])}
+        rep["geometry_mm"]["shroud_hoop_stress_MPa"] = g["shroud_hoop_stress"] / 1e6
     for v in rep["limits"].values():
-        v["ok"] = v["value"] <= v["max"] if "max" in v else v["value"] >= v["min"]
+        # same 0.1 % tolerance as the feasibility check in design.py
+        v["ok"] = v["value"] <= v["max"] * 1.001 if "max" in v else v["value"] >= v["min"] * 0.999
     warnings = []
     if g.get("roughness_beyond_chart"):
         warnings.append(f"rotor roughness k_s/chord = {g['ks_over_chord_rotor']:.2e} is past Traupel's chart "

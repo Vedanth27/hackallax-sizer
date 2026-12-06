@@ -421,6 +421,19 @@ def _design_turbine(cfg: dict, trace: FluidsTrace) -> TurbineDesign:
         # smallest throat dimension of the nozzle the meanline actually implies (slot width / hole diameter)
         "nozzle throat": 1 - geometry["nozzle_throat_min_dim"] / (float(lim["min_nozzle_throat_mm"]) * MM),
     }
+    # Shroud ring hoop stress: treated as a free thin ring spinning at its mid-thickness radius,
+    # sigma = rho * u_ring^2 (conservative: the blades' support of the ring is ignored, the blades' own
+    # pull on it is too - for a thin 0.8 mm ring the two are of similar size).
+    if shroud_t > 0:
+        mat = tc.get("material") or {}
+        rho_m = float(mat.get("density_kg_m3", 1010.0))
+        u_ring = math.pi * (geometry["D_tip"] + shroud_t) * rpm / 60.0
+        sigma = rho_m * u_ring**2
+        geometry.update(shroud_hoop_stress=sigma,
+                        shroud_hoop_safety_factor=float(mat.get("tensile_strength_mpa", 48.0)) * 1e6 / sigma)
+        if lim.get("min_shroud_hoop_safety_factor") is not None:
+            violations["shroud hoop stress"] = (float(lim["min_shroud_hoop_safety_factor"])
+                                                / geometry["shroud_hoop_safety_factor"] - 1)
     if geometry["nozzle_shape"] == "round":
         # drilled holes: the jet must cover most of the blade height and the hole footprints
         # (stretched by 1/cos(alpha1)) must fit side by side in the admitted arc
