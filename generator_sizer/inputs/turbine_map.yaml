@@ -9,6 +9,7 @@ turbine:
   source: turbine_map
   folder: ../../results/baseline   # the turbine run's output folder (results/<run.name>)
   # Rotor inertia comes from that run. To try another value, add:  inertia_gm2: 0.2
+  max_rpm: 20000              # bearing limit (same as drivetrain.limits.turbine_max_rpm in config.yaml)
 
 gearbox:
   ratio: 43.0                 # starting value; replaced by the optimizer

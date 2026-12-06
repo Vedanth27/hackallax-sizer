@@ -202,6 +202,7 @@ drivetrain:
   limits:
     coupling_torque_nm: 12.0       # structural limit at the generator input shaft, including start-up
     fuse_a: 10.0                   # peak current also stays under the generator's max_current_a
+    turbine_max_rpm: 20000.0       # bearing limit: the gear ratio must keep the turbine at or below this
 
   # ke_v_per_krpm = back-EMF constant (the torque constant is the same number in SI units).
   # drag = friction + iron loss torque: drag_torque_nm + drag_slope_nm_s_per_rad * speed.

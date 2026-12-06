@@ -44,7 +44,7 @@ If you'd rather plug your model straight into the pipeline (to get both sides in
 
 Built-ins:
 - `fixed_speed`: shaft held at design rpm, "electrical" = shaft power.
-- `gensizer`: the generator side itself ([generator_sizer/gensizer](../../generator_sizer/gensizer)): spin-up, gearbox, brushed DC generator with armature resistance, brush drop and speed-dependent drag, one load resistor. `gear_ratio: auto` picks the gear ratio with the most 30 s energy inside the limits (12 N·m at the generator input, rated voltage, 10 A). Try it: `python run.py --set drivetrain.model=gensizer`.
+- `gensizer`: the generator side itself ([generator_sizer/gensizer](../../generator_sizer/gensizer)): spin-up, gearbox, brushed DC generator with armature resistance, brush drop and speed-dependent drag, one load resistor. `gear_ratio: auto` picks the gear ratio with the most 30 s energy inside the limits (12 N·m at the generator input, rated voltage, 10 A, and the turbine bearing speed `drivetrain.limits.turbine_max_rpm`). Try it: `python run.py --set drivetrain.model=gensizer`.
 
 ## The whole chain in one run
 

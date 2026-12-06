@@ -48,11 +48,13 @@ def build_generator(key: str, spec: dict) -> Generator:
         short=key)
 
 
-def build_turbine(shaft: TurbineShaftModel) -> LinearTurbine:
-    """The shaft model's torque lines as a gensizer turbine (speeds in rad/s)."""
+def build_turbine(shaft: TurbineShaftModel, max_rpm: float | None = None) -> LinearTurbine:
+    """The shaft model's torque lines as a gensizer turbine (speeds in rad/s).
+    max_rpm is the turbine speed limit (bearings); None = no limit."""
     runaway = np.asarray(shaft.runaway_rpm, float)
     stall = np.where(runaway > 0, np.asarray(shaft.stall_torque, float), 0.0)
-    return LinearTurbine(shaft.time, stall, runaway * RPM, shaft.rotor_inertia)
+    omega_max = np.inf if max_rpm is None else float(max_rpm) * RPM
+    return LinearTurbine(shaft.time, stall, runaway * RPM, shaft.rotor_inertia, omega_max)
 
 
 def evaluate(shaft: TurbineShaftModel, cfg: dict) -> DrivetrainResult:
@@ -62,7 +64,7 @@ def evaluate(shaft: TurbineShaftModel, cfg: dict) -> DrivetrainResult:
     lim = dc["limits"]
     limits = Limits(t_coupling=float(lim["coupling_torque_nm"]), fuse=float(lim["fuse_a"]))
     R = float(dc["load_resistance_ohm"])
-    turbine = build_turbine(shaft)
+    turbine = build_turbine(shaft, lim.get("turbine_max_rpm"))
     dt = float(shaft.time[1] - shaft.time[0]) / SUBSTEPS
     sim = dict(dt=dt, duration=float(shaft.duration))
 
@@ -80,6 +82,7 @@ def evaluate(shaft: TurbineShaftModel, cfg: dict) -> DrivetrainResult:
 
     start = max(startup_torque(turbine, gen, R, N, gearbox), design.t_coupling_peak)
     i_limit = min(limits.fuse, gen.i_cont)
+    max_rpm = None if np.isinf(turbine.omega_max) else turbine.omega_max / RPM
     report = (
         f"  {gen.name}, {R:g} ohm, gear {N:.2f}:1{' (auto)' if auto else ''}, "
         f"gearbox efficiency {gearbox.eta:g}\n"
@@ -88,6 +91,8 @@ def evaluate(shaft: TurbineShaftModel, cfg: dict) -> DrivetrainResult:
         f"(rated {gen.v_rated:g} V)\n"
         f"  torque at the generator input: {design.t_coupling_peak:.1f} N m peak, "
         f"{start:.1f} N m worst-case start-up (limit {limits.t_coupling:g} N m)\n"
+        f"  turbine speed: {design.rpm_turb_peak:.0f} rpm peak"
+        f"{'' if max_rpm is None else f' (limit {max_rpm:.0f} rpm)'}\n"
         f"  losses: gearbox {design.losses['gearbox'] / 1e3:.2f} kJ, generator drag "
         f"{design.losses['no_load'] / 1e3:.2f} kJ, brushes {design.losses['brush'] / 1e3:.2f} kJ, "
         f"winding {design.losses['copper'] / 1e3:.2f} kJ, left spinning {design.ke_end / 1e3:.2f} kJ\n"
@@ -106,6 +111,7 @@ def evaluate(shaft: TurbineShaftModel, cfg: dict) -> DrivetrainResult:
                "peak_voltage_v": design.v_peak, "peak_back_emf_v": float(res.emf_peak),
                "rated_voltage_v": gen.v_rated,
                "peak_coupling_torque_nm": design.t_coupling_peak,
+               "peak_turbine_rpm": design.rpm_turb_peak, "turbine_max_rpm": max_rpm,
                "startup_torque_worst_case_nm": start, "coupling_torque_limit_nm": limits.t_coupling,
                "limits_ok": design.feasible, "limits_broken": design.violated,
                "losses_j": dict(design.losses), "kinetic_energy_left_j": design.ke_end,

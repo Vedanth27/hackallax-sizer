@@ -66,7 +66,8 @@ def from_results(folder, inertia=None, omega_max=None):
 
 def from_config(config, overrides=None, inertia=None, omega_max=None):
     """Run the turbine sizer for `config` (the repo's config.yaml) with optional overrides
-    {dotted.name: value}. omega_max defaults to the turbine's own tip-speed limit. The result is kept in memory, and the air blowdown is cached on
+    {dotted.name: value}. omega_max defaults to the lower of the turbine's tip-speed limit and
+    drivetrain.limits.turbine_max_rpm (bearings). The result is kept in memory, and the air blowdown is cached on
     disk by the turbine sizer, so repeated calls are fast."""
     config = os.path.abspath(config)
     overrides = dict(overrides or {})
@@ -95,9 +96,10 @@ def from_config(config, overrides=None, inertia=None, omega_max=None):
          "rotor_inertia_kg_m2": shaft.rotor_inertia}
     J = float(shaft.rotor_inertia) if inertia is None else float(inertia)
     d_tip = design.geometry.get("D_tip")
-    if omega_max is None and d_tip:
-        omega_max = 2.0 * float(cfg["turbine"]["limits"]["max_tip_speed_m_s"]) / float(d_tip)
-    omega_max = math.inf if omega_max is None else omega_max
+    if omega_max is None:  # the lower of the tip-speed limit and the bearing limit in config.yaml
+        bearing = (cfg.get("drivetrain", {}).get("limits") or {}).get("turbine_max_rpm")
+        tip = 2.0 * float(cfg["turbine"]["limits"]["max_tip_speed_m_s"]) / float(d_tip) if d_tip else math.inf
+        omega_max = min(tip, float(bearing) * RPM if bearing else math.inf)
     turbine = _turbine(shaft.time, shaft.stall_torque, shaft.runaway_rpm, J, omega_max,
                        {"design": d, "metrics": tmap.metrics, "feasible": bool(design.feasible),
                         "message": design.message})
