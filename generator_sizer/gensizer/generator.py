@@ -13,7 +13,7 @@ Armature inductance is ignored (L/R is milliseconds). All functions accept
 floats or numpy arrays.
 """
 import math
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 
 import numpy as np
 
@@ -120,13 +120,15 @@ BALDOR_2HP_DATASHEET = Generator(
     J=30.34 * LB_IN2, short="2 hp datasheet",
     note="2 hp datasheet constants; the bench test found Rw 1.04 ohm, not 0.494")
 BALDOR_1HP = Generator(
+    "Baldor CDP3450 1 hp (measured)", kv=0.0333, kt=0.318, rw=0.62, t_nl=0.13, i_cont=9.7,
+    v_rated=90.0, J=0.0042, v_brush=1.0, t_nl_slope=0.00037, short="1 hp measured",
+    note="1 hp constants bench-measured; Ke = Kt = 0.318 assumes 20 events per revolution in the "
+         "speed measurement")
+BALDOR_1HP_DATASHEET = Generator(
     "Baldor CDP3450 1 hp (datasheet)", 0.0333, 0.318, 0.425, 0.22, 9.7, 90.0,
     J=15.0 * LB_IN2, short="1 hp datasheet",
-    note="1 hp is datasheet-only (rotor inertia and 2 V brush drop ASSUMED); its Rw is likely "
-         "about 2x datasheet, as it was on the 2 hp")
-BALDOR_1HP_RW2X = replace(
-    BALDOR_1HP, name="Baldor CDP3450 1 hp (if Rw is 2x datasheet)", rw=0.85, short="1 hp, Rw x2",
-    note="1 hp what-if: datasheet constants with Rw doubled to 0.85 ohm, as the 2 hp bench test suggests")
+    note="1 hp datasheet constants (rotor inertia and 2 V brush drop ASSUMED); the bench test "
+         "found Rw 0.62 ohm, not 0.425")
 PITTMAN_12V = Generator("Pittman 14203S010 12 V", 0.00342, 0.0327, 0.37, 0.011, 4.5, 12.0,
                         J=1.4e-5, v_brush=1.0, short="Pittman 12 V",
                         note="Pittman datasheet; J, v_brush ASSUMED; v_rated from the name")
@@ -134,6 +136,6 @@ PITTMAN_24V = Generator("Pittman 14203S009 24 V", 0.00685, 0.0654, 1.38, 0.011, 
                         J=1.4e-5, v_brush=1.0, short="Pittman 24 V",
                         note="Pittman datasheet; J, v_brush ASSUMED; v_rated from the name")
 
-CATALOG = (BALDOR_1HP, BALDOR_1HP_RW2X, BALDOR_2HP, BALDOR_2HP_DATASHEET, PITTMAN_12V, PITTMAN_24V)
-BY_KEY = {"1hp": BALDOR_1HP, "1hp_rw2x": BALDOR_1HP_RW2X, "2hp": BALDOR_2HP,
+CATALOG = (BALDOR_1HP, BALDOR_1HP_DATASHEET, BALDOR_2HP, BALDOR_2HP_DATASHEET, PITTMAN_12V, PITTMAN_24V)
+BY_KEY = {"1hp": BALDOR_1HP, "1hp_datasheet": BALDOR_1HP_DATASHEET, "2hp": BALDOR_2HP,
           "2hp_datasheet": BALDOR_2HP_DATASHEET, "pittman12": PITTMAN_12V, "pittman24": PITTMAN_24V}

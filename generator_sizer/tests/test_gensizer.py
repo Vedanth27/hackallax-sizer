@@ -257,7 +257,7 @@ def test_pipeline_config_matches_catalog():
     sys.path.append(os.path.abspath(os.path.join(ROOT, "..")))
     from sizer.drivetrain.gensizer_model import build_generator
     pairs = {"baldor_2hp": "2hp", "baldor_2hp_datasheet": "2hp_datasheet", "baldor_1hp": "1hp",
-             "baldor_1hp_rw2x": "1hp_rw2x", "pittman_12v": "pittman12", "pittman_24v": "pittman24"}
+             "baldor_1hp_datasheet": "1hp_datasheet", "pittman_12v": "pittman12", "pittman_24v": "pittman24"}
     assert set(cfg["drivetrain"]["generators"]) == set(pairs)
     for key, ours in pairs.items():
         a, b = build_generator(key, cfg["drivetrain"]["generators"][key]), BY_KEY[ours]

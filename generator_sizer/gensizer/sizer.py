@@ -221,23 +221,23 @@ def size(cfg, out_dir=None, plots=True, write=True):
     if plots:
         from . import plots as P
         f = lambda name: os.path.join(out_dir, name)
-        P.plot_turbine_curves(turbine, times, f("1_turbine_curves.png"), note=note)
+        P.plot_turbine_curves(turbine, times, f("1_turbine_curves.png"))
         P.plot_generator_curves(gen, [R], f("2_generator_curves.png"))
-        P.plot_matching(turbine, gen, R, N, dtr.eta, times, f("3_matching.png"), note=note)
-        P.plot_timeseries(res.traces, gen, limits, f("4_timeseries.png"), note=note)
-        P.plot_losses(split, f("5_energy_split.png"), note=note)
+        P.plot_matching(turbine, gen, R, N, dtr.eta, times, f("3_matching.png"))
+        P.plot_timeseries(res.traces, gen, limits, f("4_timeseries.png"))
+        P.plot_losses(split, f("5_energy_split.png"))
         if opt_report and opt_report["map"]:
             m = opt_report["map"]
             kj = opt_report["objective"] == "energy_30s"
             best = design.energy / 1e3 if kj else design.peak_1s
             P.plot_sweep_map(m["R"], m["N"], m["score"] / 1e3 if kj else m["score"], m["feasible"],
                              (R, N, best), f("6_sweep_map.png"),
-                             score_label="30 s energy, kJ" if kj else "best 1 s power, W", note=note)
+                             score_label="30 s energy, kJ" if kj else "best 1 s power, W")
         if opt_report and opt_report["lines"]:
             kj = opt_report["objective"] == "energy_30s"
             cases = [{**c, "score": c["score"] / 1e3 if kj else c["score"]} for c in opt_report["lines"]]
             P.plot_sweep_lines(
-                cases, f("6_sweep.png"), note=note,
+                cases, f("6_sweep.png"),
                 x_label=("gear ratio, turbine rpm / generator rpm"
                          if opt_report["line_key"] == "gearbox.ratio" else "load resistance, Ω"),
                 score_label="30 s energy, kJ" if kj else "best 1 s power, W")

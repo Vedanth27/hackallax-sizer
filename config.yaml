@@ -206,14 +206,15 @@ drivetrain:
   # ke_v_per_krpm = back-EMF constant (the torque constant is the same number in SI units).
   # drag = friction + iron loss torque: drag_torque_nm + drag_slope_nm_s_per_rad * speed.
   # baldor_2hp is MEASURED (bench test Dec 5: Ke +/-5 %, J +/-8 % incl. spline hub; drag measured
-  # up to 400 rpm and extrapolated above). Every other entry is DATASHEET ONLY, with rotor inertia
-  # and brush drop assumed. The 2 hp measured 2.1x its datasheet armature resistance, so
-  # baldor_1hp_rw2x is the 1 hp with its resistance doubled (what-if, not measured).
+  # up to 400 rpm and extrapolated above). baldor_1hp is MEASURED too (Ke assumes 20 events per
+  # revolution in the speed measurement). Every other entry is DATASHEET ONLY, with rotor inertia
+  # and brush drop assumed. Measured armature resistance vs datasheet: 2.1x on the 2 hp, 1.46x on
+  # the 1 hp.
   generators:
     baldor_2hp:           {ke_v_per_krpm: 71.2, armature_ohm: 1.04,  brush_drop_v: 1.0, drag_torque_nm: 0.23,  drag_slope_nm_s_per_rad: 0.0023, inertia_kg_m2: 1.35e-2, max_current_a: 10.0, rated_voltage_v: 180.0}
     baldor_2hp_datasheet: {ke_v_per_krpm: 71.5, armature_ohm: 0.494, brush_drop_v: 2.0, drag_torque_nm: 0.48,  drag_slope_nm_s_per_rad: 0.0,    inertia_kg_m2: 8.88e-3, max_current_a: 10.0, rated_voltage_v: 180.0}
-    baldor_1hp:           {ke_v_per_krpm: 33.3, armature_ohm: 0.425, brush_drop_v: 2.0, drag_torque_nm: 0.22,  drag_slope_nm_s_per_rad: 0.0,    inertia_kg_m2: 4.39e-3, max_current_a: 9.7,  rated_voltage_v: 90.0}
-    baldor_1hp_rw2x:      {ke_v_per_krpm: 33.3, armature_ohm: 0.85,  brush_drop_v: 2.0, drag_torque_nm: 0.22,  drag_slope_nm_s_per_rad: 0.0,    inertia_kg_m2: 4.39e-3, max_current_a: 9.7,  rated_voltage_v: 90.0}
+    baldor_1hp:           {ke_v_per_krpm: 33.3, armature_ohm: 0.62,  brush_drop_v: 1.0, drag_torque_nm: 0.13,  drag_slope_nm_s_per_rad: 0.00037, inertia_kg_m2: 4.2e-3, max_current_a: 9.7,  rated_voltage_v: 90.0}
+    baldor_1hp_datasheet: {ke_v_per_krpm: 33.3, armature_ohm: 0.425, brush_drop_v: 2.0, drag_torque_nm: 0.22,  drag_slope_nm_s_per_rad: 0.0,    inertia_kg_m2: 4.39e-3, max_current_a: 9.7,  rated_voltage_v: 90.0}
     pittman_12v:          {ke_v_per_krpm: 3.42, armature_ohm: 0.37,  brush_drop_v: 1.0, drag_torque_nm: 0.011, drag_slope_nm_s_per_rad: 0.0,    inertia_kg_m2: 1.4e-5,  max_current_a: 4.5,  rated_voltage_v: 12.0}
     pittman_24v:          {ke_v_per_krpm: 6.85, armature_ohm: 1.38,  brush_drop_v: 1.0, drag_torque_nm: 0.011, drag_slope_nm_s_per_rad: 0.0,    inertia_kg_m2: 1.4e-5,  max_current_a: 2.8,  rated_voltage_v: 24.0}
 

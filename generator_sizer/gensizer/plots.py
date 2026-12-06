@@ -5,8 +5,6 @@ light -> dark, categories take SERIES in fixed order; text is always ink, never 
 series colour; two or more series get a legend plus a few direct labels, and a
 direct label is dropped rather than drawn on top of a line or another label.
 """
-import textwrap
-
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -53,15 +51,9 @@ def _suptitle(fig, text):
              fontweight="bold", color=INK)
 
 
-def _layout(fig, note="", head=0.0):
-    """Footer note bottom-left, then fit the axes below `head` inches of header."""
-    h = fig.get_figheight()
-    lines = 0
-    if note:
-        note = textwrap.fill(note, int(17 * fig.get_figwidth()))
-        lines = note.count("\n") + 1
-        fig.text(0.01, 0.005, note, fontsize=8, color=INK2, ha="left", va="bottom")
-    fig.tight_layout(rect=(0, 0.126 * lines / h, 1, 1 - head / h if head else 0.99))
+def _layout(fig, head=0.0):
+    """Fit the axes below `head` inches of header (figure title and legend row)."""
+    fig.tight_layout(rect=(0, 0, 1, 1 - head / fig.get_figheight() if head else 0.99))
 
 
 def _save(fig, path):
@@ -155,7 +147,7 @@ def _speed_axes(axes, turbine, curves):
 
 
 # ---- turbine half -----------------------------------------------------------------
-def plot_turbine_curves(turbine, times, path, note=""):
+def plot_turbine_curves(turbine, times, path):
     """Turbine torque and shaft power against speed, one line per time [s] in `times`."""
     curves = _turbine_lines(turbine, times)
     fig, (a_t, a_p) = plt.subplots(1, 2, figsize=(11, 4.7), sharex=True)
@@ -163,14 +155,12 @@ def plot_turbine_curves(turbine, times, path, note=""):
         a_t.plot(c["rpm"], c["torque"], color=c["color"])
         a_p.plot(c["rpm"], c["power"], color=c["color"])
         a_p.plot([c["rpm_peak"]], [c["p_peak"]], color=c["color"], **DOT)
-    a_t.set_title("Shaft torque vs speed")
-    a_p.set_title("Shaft power vs speed  (dot = peak power)")
     _speed_axes((a_t, a_p), turbine, curves)
     _suptitle(fig, "Turbine shaft curves through the run")
     multi = len(curves) > 1
     if multi:
         _legend_row(fig, _time_handles(curves))
-    _layout(fig, note, head=0.75 if multi else 0.4)
+    _layout(fig, head=0.75 if multi else 0.4)
     for i in _spread(len(curves)):
         c = curves[i]
         if multi:
@@ -208,9 +198,6 @@ def plot_generator_curves(gen, resistances, path):
                      arrowprops=dict(arrowstyle="-", color=INK2, lw=0.8, shrinkB=3))
     else:
         a_t.legend(title="load resistance", frameon=False, loc="upper left")
-    stops = sorted({c["limit"] for c in curves})
-    a_t.set_title("Braking torque vs speed")
-    a_e.set_title("Efficiency vs speed  (load power / shaft power)")
     a_t.set_ylabel("torque at generator shaft, N·m")
     a_e.set_ylabel("efficiency, %")
     for a in (a_t, a_e):
@@ -219,19 +206,13 @@ def plot_generator_curves(gen, resistances, path):
     a_t.set_ylim(0, max(c["torque"][-1] for c in curves) * 1.15)
     a_e.set_ylim(0, 100)
     load = f"{resistances[0]:g} Ω load" if single else "load resistance compared"
-    fig.suptitle(f"{gen.name} as a generator, {load}", x=0.01, ha="left", fontsize=13,
-                 fontweight="bold", color=INK)
-    drag = f"{gen.t_nl:g} N·m" + (f" + {gen.t_nl_slope:g} N·m per rad/s" if gen.t_nl_slope else "")
-    source = gen.note[0].upper() + gen.note[1:] + "." if gen.note else ""
-    fig.text(0.01, 0.005, f"Each line ends at its {' or '.join(stops)} rating. Ke {gen.kv:g} V/rpm, "
-             f"Kt {gen.kt:g} N·m/A, Rw {gen.rw:g} Ω, brush drop {gen.v_brush:g} V, drag {drag}.\n{source}",
-             fontsize=8, color=INK2, ha="left", va="bottom")
-    fig.tight_layout(rect=(0, 0.06, 1, 0.99))
+    _suptitle(fig, f"{gen.name} as a generator, {load}")
+    _layout(fig, head=0.4)
     _save(fig, path)
 
 
 # ---- the two halves joined by the gear ratio --------------------------------------
-def plot_matching(turbine, gen, R, N, eta, times, path, note=""):
+def plot_matching(turbine, gen, R, N, eta, times, path):
     """Where the generator's torque line (seen through the gearbox) crosses the turbine
     curves at each time, and how close each crossing is to that curve's peak power."""
     curves = _turbine_lines(turbine, times)
@@ -251,13 +232,11 @@ def plot_matching(turbine, gen, R, N, eta, times, path, note=""):
     for c, op in zip(curves, ops):
         a_t.plot([op["rpm_turbine"]], [op["torque_turbine"]], color=c["color"], **DOT)
         a_p.plot([op["rpm_turbine"]], [op["p_turbine"]], color=c["color"], **DOT)
-    a_t.set_title("The shaft runs where the torque lines cross")
-    a_p.set_title("Turbine power used  (% of each curve's peak)")
     _suptitle(fig, f"Turbine matched to {gen.name}")
     _legend_row(fig, _time_handles(curves) + [
         Line2D([], [], color=SERIES[1], label=gen_name),
         Line2D([], [], color=INK2, label="running point", **{**DOT, "ms": 8})])
-    _layout(fig, note, head=0.75)
+    _layout(fig, head=0.75)
     x, y = rpm[keep][-1], tq[keep][-1]
     k, m = int(0.7 * keep.sum()), int(0.3 * keep.sum())
     _label(a_t, gen_name, [(x, y, -8, 5, "right", "bottom"), (x, y, -8, -5, "right", "top"),
@@ -267,44 +246,43 @@ def plot_matching(turbine, gen, R, N, eta, times, path, note=""):
         _label(a_t, f"{curves[i]['t']:g} s", _torque_spots(curves[i]))
     for i in _spread(len(curves)):
         x, y = ops[i]["rpm_turbine"], ops[i]["p_turbine"]
-        _label(a_p, f"{100 * ops[i]['turbine_power_fraction']:.0f} %", [
+        _label(a_p, f"{100 * ops[i]['turbine_power_fraction']:.0f} % of peak", [
             (x, y, 0, 8, "center", "bottom"), (x, y, 9, 6, "left", "bottom"), (x, y, -9, 6, "right", "bottom")])
     _save(fig, path)
 
 
 # ---- the 30 s run -----------------------------------------------------------------
-def plot_timeseries(traces, gen, limits, path, note=""):
+def plot_timeseries(traces, gen, limits, path):
     """Generator speed, load voltage, current and load power against time, one panel each."""
     i_lim = min(limits.fuse, gen.i_cont * limits.i_overload)
     v_lim = gen.v_rated * limits.v_margin
     panels = [
-        ("rpm_gen", "Generator speed", "generator speed, rpm", "{:,.0f} rpm", None, ""),
-        ("V", "Voltage across the load", "load voltage, V", "{:.0f} V", v_lim,
+        ("rpm_gen", "generator speed, rpm", "{:,.0f} rpm", None, ""),
+        ("V", "load voltage, V", "{:.0f} V", v_lim,
          f"rated {v_lim:.0f} V" if limits.v_margin == 1 else f"limit {v_lim:.0f} V ({limits.v_margin:g} × rated)"),
-        ("I", "Current", "current, A", "{:.1f} A", i_lim,
+        ("I", "current, A", "{:.1f} A", i_lim,
          f"fuse {i_lim:g} A" if i_lim == limits.fuse else f"continuous rating {i_lim:g} A"
          if limits.i_overload == 1 else f"limit {i_lim:g} A ({limits.i_overload:g} × continuous)"),
-        ("P_load", "Power into the load  (the scored quantity)", "load power, W", "{:.0f} W", None, ""),
+        ("P_load", "load power, W", "{:.0f} W", None, ""),
     ]
     t = traces["t"]
     fig, axes = plt.subplots(2, 2, figsize=(11, 6.4), sharex=True)
     drawn = []  # reference lines that are close enough to the data to show without squashing it
-    for a, (key, title, ylabel, fmt, ref, ref_name) in zip(axes.flat, panels):
+    for a, (key, ylabel, fmt, ref, ref_name) in zip(axes.flat, panels):
         y = traces[key]
         top = max(float(y.max()), 1e-9)
         drawn.append(ref is not None and ref <= 2.5 * top)
         a.plot(t, y, color=SERIES[0])
         if drawn[-1]:
             a.axhline(ref, color=INK2, lw=1, ls=DASH)
-        a.set_title(title)
         a.set_ylabel(ylabel)
         a.set_xlim(t[0], t[-1])
         a.set_ylim(0, 1.2 * max(top, ref if drawn[-1] else 0))
     for a in axes[-1]:
         a.set_xlabel("time, s")
     _suptitle(fig, f"{gen.name} through the run")
-    _layout(fig, note, head=0.4)
-    for a, (key, title, ylabel, fmt, ref, ref_name), has_ref in zip(axes.flat, panels, drawn):
+    _layout(fig, head=0.4)
+    for a, (key, ylabel, fmt, ref, ref_name), has_ref in zip(axes.flat, panels, drawn):
         y = traces[key]
         k = int(np.argmax(y))
         a.plot([t[k]], [y[k]], color=SERIES[0], **DOT)
@@ -347,7 +325,7 @@ def _roomiest(mask):
     return cells[np.argmin(((cells - cells.mean(axis=0)) ** 2).sum(axis=1))]
 
 
-def plot_sweep_map(R, N, score, feasible, best, path, score_label="30 s energy, kJ", note=""):
+def plot_sweep_map(R, N, score, feasible, best, path, score_label="30 s energy, kJ"):
     """Score over gear ratio (x) and load resistance (y); best = (R_best, N_best, score_best).
     The white contour is 99 % of score_best, taken over feasible cells only."""
     R, N, score = np.asarray(R, float), np.asarray(N, float), np.asarray(score, float)
@@ -377,7 +355,7 @@ def plot_sweep_map(R, N, score, feasible, best, path, score_label="30 s energy, 
     bar = fig.colorbar(mesh, ax=ax, pad=0.03, aspect=28)
     bar.set_label(score_label)
     bar.outline.set_visible(False)
-    _layout(fig, note)
+    _layout(fig)
     # labels sit on white boxes (ink on the dark end of the ramp is unreadable) and keep off the contour
     box = dict(boxstyle="round,pad=0.25", fc="white", ec="none", alpha=0.92)
     leader = lambda gap: dict(arrowstyle="-", color="white", lw=1, shrinkA=0, shrinkB=gap)
@@ -402,7 +380,7 @@ def plot_sweep_map(R, N, score, feasible, best, path, score_label="30 s energy, 
     _save(fig, path)
 
 
-def plot_losses(parts, path, note=""):
+def plot_losses(parts, path):
     """Horizontal bars of where the turbine shaft work went; parts = {label: joules}, first = scored."""
     names, kj = list(parts), np.array(list(parts.values()), float) / 1e3
     total = kj.sum()
@@ -418,12 +396,12 @@ def plot_losses(parts, path, note=""):
     ax.grid(axis="y", visible=False)
     ax.tick_params(axis="y", length=0, labelcolor=INK)
     ax.set_title(f"Where the turbine's {total:.2f} kJ of shaft work goes")
-    _layout(fig, note)
+    _layout(fig)
     _save(fig, path)
 
 
 def plot_sweep_lines(cases, path, x_label="gear ratio, turbine rpm / generator rpm",
-                     score_label="30 s energy, kJ", note=""):
+                     score_label="30 s energy, kJ"):
     """Score against one searched variable, one line per case, each case's best point marked.
 
     cases: list of dicts, best first: label, x (log-spaced values), score (display units),
@@ -445,13 +423,12 @@ def plot_sweep_lines(cases, path, x_label="gear ratio, turbine rpm / generator r
     ax.set_ylim(0, 1.18 * max(float(np.max(c["score"])) for c in cases))
     ax.set_xlabel(x_label)
     ax.set_ylabel(score_label)
-    ax.set_title("Each case has its own best setting")
     _suptitle(fig, f"{score_label.split(',')[0][0].upper()}{score_label.split(',')[0][1:]} for each case")
     handles = [Line2D([], [], color=col, label=c["label"]) for c, col in zip(cases, SERIES)]
     if outside:
         handles.append(Line2D([], [], color=INK2, lw=1.2, ls=(0, (1, 2)), label="outside limits"))
     _legend_row(fig, handles)
-    _layout(fig, note, head=0.75)
+    _layout(fig, head=0.75)
     for c, col in zip(cases, SERIES):
         x, y, ok = np.asarray(c["x"], float), np.asarray(c["score"], float), np.asarray(c["feasible"], bool)
         if not ok.any():

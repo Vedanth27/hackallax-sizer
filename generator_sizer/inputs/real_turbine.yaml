@@ -31,4 +31,4 @@ optimize:
   search:
     gearbox.ratio: [2, 60]
   try:
-    generator: [2hp, 2hp_datasheet, 1hp, 1hp_rw2x]
+    generator: [2hp, 2hp_datasheet, 1hp, 1hp_datasheet]
