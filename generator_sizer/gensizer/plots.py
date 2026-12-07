@@ -9,8 +9,9 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.colors import LinearSegmentedColormap, ListedColormap
+from matplotlib.colors import LinearSegmentedColormap, ListedColormap, to_rgb
 from matplotlib.lines import Line2D
+from matplotlib.patches import Patch
 from matplotlib.text import Annotation, Text
 from matplotlib.ticker import FuncFormatter, LogLocator, MaxNLocator, NullLocator
 
@@ -438,4 +439,86 @@ def plot_sweep_lines(cases, path, x_label="gear ratio, turbine rpm / generator r
         _label(ax, f"{y[k]:.3g} {unit} at {x[k]:.3g}{':1' if x_label.startswith('gear') else ' Ω'}", [
             (x[k], y[k], 0, 9, "center", "bottom"), (x[k], y[k], 9, 6, "left", "bottom"),
             (x[k], y[k], -9, 6, "right", "bottom"), (x[k], y[k], 0, -10, "center", "top")])
+    _save(fig, path)
+
+
+# ---- comparing cases (motor, load resistor) -----------------------------------------
+def _on_fill(color):
+    """White or ink for text printed on a fill of `color`, by the fill's luminance."""
+    r, g, b = (c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in to_rgb(color))
+    return "white" if 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.25 else INK
+
+
+def plot_case_energy(cases, path, title="30 s energy into the load, each case at its best gear ratio"):
+    """One horizontal bar per case, in the order given (best first). The first case takes the
+    accent hue, the rest are muted. cases: dicts with label, energy [J] and N (gear ratio)."""
+    kj = np.array([c["energy"] for c in cases]) / 1e3
+    fig, ax = plt.subplots(figsize=(8, 0.6 * len(cases) + 1.5))
+    ax.barh([c["label"] for c in cases], kj, height=0.5, color=[SERIES[0]] + [MUTED] * (len(cases) - 1))
+    ax.set_axisbelow(True)
+    for i, c in enumerate(cases):
+        ax.annotate(f"{kj[i]:.2f} kJ  ·  gear {c['N']:.1f}:1", (kj[i], i), xytext=(6, 0),
+                    textcoords="offset points", va="center", fontsize=9.5, color=INK)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 1.4 * kj.max())
+    ax.set_xlabel("energy into the load over the run, kJ")
+    ax.grid(axis="y", visible=False)
+    ax.tick_params(axis="y", length=0, labelcolor=INK)
+    ax.set_title(title)
+    _layout(fig)
+    _save(fig, path)
+
+
+def plot_case_split(cases, path, title="Where the turbine's shaft work goes"):
+    """Stacked horizontal bars on one energy axis, one bar per case. cases: dicts with label and
+    split = {part: joules}; every case has the same parts in the same order (at most four)."""
+    parts = list(cases[0]["split"])[:len(SERIES)]
+    names = [c["label"] for c in cases]
+    fig, ax = plt.subplots(figsize=(9.5, 0.62 * len(cases) + 2.1))
+    left = np.zeros(len(cases))
+    drawn = []
+    for part, col in zip(parts, SERIES):
+        v = np.array([c["split"][part] for c in cases]) / 1e3
+        drawn.append((ax.barh(names, v, left=left, height=0.5, color=col, edgecolor="white", linewidth=2), v, col))
+        left = left + v
+    ax.set_axisbelow(True)
+    ax.invert_yaxis()
+    ax.set_xlim(0, 1.16 * left.max())
+    ax.set_xlabel("energy over the run, kJ")
+    ax.grid(axis="y", visible=False)
+    ax.tick_params(axis="y", length=0, labelcolor=INK)
+    _suptitle(fig, title)
+    _legend_row(fig, [Patch(color=col, label=part) for part, col in zip(parts, SERIES)])
+    _layout(fig, head=0.75)
+    rend = fig.canvas.get_renderer()
+    for rects, v, col in drawn:  # a value goes on its segment only where it fits
+        for rect, val in zip(rects, v):
+            t = ax.text(rect.get_x() + rect.get_width() / 2, rect.get_y() + rect.get_height() / 2,
+                        f"{val:.2f}", ha="center", va="center", fontsize=9, color=_on_fill(col))
+            if t.get_window_extent(rend).width + 12 > rect.get_window_extent(rend).width:
+                t.remove()
+    for i, total in enumerate(left):
+        ax.annotate(f"{total:.2f} kJ total", (total, i), xytext=(6, 0), textcoords="offset points",
+                    va="center", fontsize=9.5, color=INK)
+    _save(fig, path)
+
+
+def plot_case_power(cases, path, title="Power into the load through the run"):
+    """Load power against time, one line per case (at most four), each labelled with its value
+    at the end of the run. cases: dicts with label, t [s] and p_load [W]."""
+    cases = cases[:len(SERIES)]
+    fig, ax = plt.subplots(figsize=(8.6, 4.9))
+    for c, col in zip(cases, SERIES):
+        ax.plot(c["t"], c["p_load"], color=col)
+    t = np.asarray(cases[0]["t"], float)
+    ax.set_xlim(t[0], t[-1])
+    ax.set_ylim(0, 1.18 * max(float(np.max(c["p_load"])) for c in cases))
+    ax.set_xlabel("time, s")
+    ax.set_ylabel("load power, W")
+    _suptitle(fig, title)
+    _legend_row(fig, [Line2D([], [], color=col, label=c["label"]) for c, col in zip(cases, SERIES)])
+    _layout(fig, head=0.75)
+    for c in cases:
+        x, y = float(c["t"][-1]), float(c["p_load"][-1])
+        _label(ax, f"{y:.0f} W", [(x, y, -6, 6, "right", "bottom"), (x, y, -6, -7, "right", "top")])
     _save(fig, path)
